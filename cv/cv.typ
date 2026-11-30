@@ -105,7 +105,7 @@ TypeScript, with back-end experience in Node.js, Go, PostgreSQL and REST APIs.
 *UI and Styling:* Tailwind CSS, shadcn/ui, Radix UI, Material UI, PrimeReact, Bootstrap, Styled Components, Figma \
 *Back-end and Databases:* Node.js, Fastify, Express.js, NestJS, Go, PocketBase, REST APIs, WebSocket, Java Spring Boot (API integration), PostgreSQL, MySQL, Prisma, Supabase, SQLite \
 *Security and Auth:* JWT, OAuth 2.0, LDAP, RBAC, Content Security Policy, KVKK, ISO/IEC 27001 \
-*DevOps and Cloud:* Git, GitHub Actions, GitLab CI (pipelines with the DevOps team), CI/CD, Docker, AWS, Cloudflare (Pages, Workers), Linux, Caddy, systemd, Hetzner, Vite, Bun \
+*DevOps and Cloud:* Git, GitHub Actions, GitLab CI (pipelines with the DevOps team), CI/CD, Docker, AWS, Cloudflare (Pages, Workers), Linux, Nginx, Caddy, systemd, Hetzner, Vite, Webpack, Bun \
 *Testing and Quality:* Unit testing, Jest, Vitest, Bun test, MSW, end-to-end testing (Playwright), accessibility audits, performance budgets, Biome, oxlint \
 *Practices:* Agile / Scrum, Jira, YouTrack, OpenProject, ClickUp, code review, mentoring, technical documentation \
 *AI:* RAG, on-premise LLM integration, Open WebUI, AI-assisted development (Claude Code), n8n automation
