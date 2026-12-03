@@ -584,37 +584,6 @@ const ALL: Project[] = [
     },
   },
   {
-    slug: "fibroteknoloji",
-    name: "Fibro Teknoloji",
-    client: "Fibro Teknoloji",
-    kind: "client",
-    group: "site",
-    year: "2025",
-    url: "https://www.fibroteknoloji.com",
-    stack: ["Astro", "PocketBase", "TypeScript", "Tailwind CSS", "Cloudflare Pages"],
-    image: "fibroteknoloji",
-    tr: {
-      summary: "Ürün sayfaları ve başvuru formlarıyla kurumsal site; ortak platformun ilk örneği.",
-      challenge: "Firma içeriğini kendisi güncelleyebileceği hızlı bir kurumsal site istiyordu.",
-      build: [
-        "İçerik build sırasında PocketBase’ten çekiliyor; paneldeki her değişiklik Cloudflare Pages’i yeniden derliyor.",
-        "Formlar PocketBase koleksiyonuna düşüyor ve e-posta bildirimi gönderiyor.",
-        "Bu projede çıkan kalıplar sonradan ortak Astro + PocketBase platformuna dönüştü.",
-      ],
-      features: ["Ürün sayfaları", "Başvuru formları", "Müşteri paneli ve rehberi"],
-    },
-    en: {
-      summary: "Corporate site with product pages and application forms; the first example of the shared platform.",
-      challenge: "The company wanted a fast corporate site it could update on its own.",
-      build: [
-        "Content is pulled from PocketBase at build time; every panel change rebuilds Cloudflare Pages.",
-        "Forms save to a PocketBase collection and send an email notification.",
-        "Patterns from this project later became the shared Astro + PocketBase platform.",
-      ],
-      features: ["Product pages", "Application forms", "Client panel and guide"],
-    },
-  },
-  {
     slug: "astop",
     name: "ASTOP",
     client: "Ankara Sivil Toplum Kuruluşları Platformu",
