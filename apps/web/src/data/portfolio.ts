@@ -258,6 +258,117 @@ const ALL: Project[] = [
     },
   },
   {
+    slug: "nisadeniz",
+    name: "Nisa Deniz",
+    client: "Nisa Deniz",
+    kind: "client",
+    group: "site",
+    year: "2026",
+    url: "https://www.nisadeniz.com",
+    stack: ["Astro", "PocketBase", "TypeScript", "iyzico", "Cloudflare Pages"],
+    platform: true,
+    image: "nisadeniz",
+    gallery: [
+      { image: "nisadeniz-clothes", tr: "Ürün listesi", en: "Product list" },
+      { image: "nisadeniz-product", tr: "Renk ve beden seçimli ürün sayfası", en: "Product page with color and size" },
+    ],
+    tr: {
+      summary:
+        "Korse merkezli kadın giyimi markası için iki dilli e-ticaret sitesi: beden seçimi, sepet ve iyzico ile ödeme.",
+      challenge:
+        "Eski WordPress ve WooCommerce sitesi yavaştı ve markanın editoryal görünümünü taşımıyordu. Marka ürünlerini, stoğunu ve kampanyalarını kendi panelinden yönetmeliydi.",
+      build: [
+        "Ortak platformun mağaza modülü kullanıldı: fiyat ve stok her zaman sunucudan okunuyor, stok sipariş durumunu izliyor.",
+        "Ödeme iyzico Checkout Form ile; sonuç sunucuda tekrar soruluyor ve imzası doğrulanıyor.",
+        "Türkçe ve İngilizce: İngilizce metin aynı kaydın ayrı alanında, boşsa Türkçesi görünüyor.",
+        "Fiyatı girilmemiş ürün satılmıyor; sayfada sipariş formu ve WhatsApp bağlantısı çıkıyor.",
+        "Eski adresler 301 ile yeni sayfalara yönleniyor.",
+      ],
+      features: [
+        "Ürün, koleksiyon ve kampanya sayfaları",
+        "Beden seçimi, sepet ve misafir ödeme",
+        "Özel dikim ve soru formu",
+        "Mesafeli satış ve iade metinleri",
+      ],
+    },
+    en: {
+      summary:
+        "Bilingual online store for a corset-focused womenswear brand: size selection, cart and iyzico payments.",
+      challenge:
+        "The old WordPress and WooCommerce site was slow and did not match the brand’s editorial look. The brand needed to manage products, stock and campaigns from its own panel.",
+      build: [
+        "Used the shop module of the shared platform: prices and stock always come from the server, and stock follows the order status.",
+        "Payments use the iyzico Checkout Form; the result is checked again on the server and its signature is verified.",
+        "Turkish and English: the English text lives in a separate field of the same record and falls back to Turkish when empty.",
+        "Products without a price are not sold; the page shows an order form and a WhatsApp link instead.",
+        "Old URLs redirect to the new pages with 301.",
+      ],
+      features: [
+        "Product, collection and campaign pages",
+        "Size selection, cart and guest checkout",
+        "Custom tailoring and question form",
+        "Distance sales and return policies",
+      ],
+    },
+  },
+  {
+    slug: "toprakoto",
+    name: "Toprak Oto",
+    client: "Toprak Oto Servis ve Ticaret A.Ş.",
+    kind: "client",
+    group: "site",
+    year: "2026",
+    url: "https://www.toprakoto.com",
+    stack: ["Astro", "PocketBase", "TypeScript", "Cloudflare Pages"],
+    platform: true,
+    image: "toprakoto",
+    gallery: [
+      {
+        image: "toprakoto-brand",
+        tr: "Marka servis sayfası ve randevu formu",
+        en: "Brand service page with appointment form",
+      },
+    ],
+    tr: {
+      summary:
+        "BMW, MINI ve Land Rover özel servisi için kurumsal site: marka sayfaları, randevu formu ve açık/kapalı durumu.",
+      challenge:
+        "Servis, her marka için ayrı aranabilir sayfa, hızlı randevu ve reklam ölçümü istiyordu. Firma tasarımda piksel düzeyinde titizdi.",
+      build: [
+        "Her marka (BMW, BMW i, BMW M, MINI, Land Rover) için ayrı servis sayfası ve randevu formu.",
+        "Açık/kapalı durumu Türkiye saatiyle hesaplanıyor; tatil ve bayram günleri panelden giriliyor.",
+        "Google Consent Mode v2 ile çerez onayı; telefon, WhatsApp ve form olayları yalnız onayla ölçülüyor.",
+        "Gösterge ikazları rehberi renge göre süzülüyor ve aranabiliyor.",
+        "KVKK aydınlatma metni ve veri sahibi başvuru formu güncel mevzuata göre yazıldı.",
+      ],
+      features: [
+        "Marka servis sayfaları",
+        "Randevu formu ve telefonda alt eylem çubuğu",
+        "Hizmetler, servis süreci ve yol yardım",
+        "Gösterge ikazları rehberi",
+      ],
+    },
+    en: {
+      summary:
+        "Corporate site for an independent BMW, MINI and Land Rover service: brand pages, appointment form and open/closed status.",
+      challenge:
+        "The service wanted a separate searchable page per brand, fast appointments and ad tracking. The client was strict about every pixel of the design.",
+      build: [
+        "A service page and appointment form for each brand (BMW, BMW i, BMW M, MINI, Land Rover).",
+        "Open/closed status is calculated in Turkish time; holidays are entered in the panel.",
+        "Cookie consent with Google Consent Mode v2; phone, WhatsApp and form events are tracked only with consent.",
+        "The warning lights guide can be filtered by color and searched.",
+        "The privacy notice and data subject request form follow current Turkish data protection law.",
+      ],
+      features: [
+        "Brand service pages",
+        "Appointment form and a bottom action bar on phones",
+        "Services, service process and roadside help",
+        "Warning lights guide",
+      ],
+    },
+  },
+  {
     slug: "ebsbilgisayar",
     name: "EBS Bilgisayar",
     client: "EBS Bilgisayar",
