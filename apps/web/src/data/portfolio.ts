@@ -191,6 +191,58 @@ const ALL: Project[] = [
     },
   },
   {
+    slug: "tfr-dispatch",
+    name: "TFR Dispatch",
+    client: "The Food Runners",
+    kind: "client",
+    group: "app",
+    year: "2025 – 2026",
+    url: "https://tfrdispatch.com",
+    stack: ["Vue 3", "TypeScript", "Vite", "Vuetify", "Pinia", "Vue Router", "OpenProject", "Jira", "Mattermost"],
+    image: "tfr-dispatch",
+    mobile: false,
+    tr: {
+      summary:
+        "Yemek teslimat şirketi için dağıtım yönetim paneli: Vue 2’den Vue 3 ve TypeScript’e geçiş, sürücü, sipariş ve canlı harita ekranları.",
+      challenge:
+        "Panel ömrünü tamamlamış Vue 2 üzerindeydi (yaklaşık 45 bin satır, BootstrapVue ve Vuetify 2 bir arada, testsiz). Güvenlik güncellemesi alamıyordu ve yeni özellik eklemek yavaşlamıştı.",
+      build: [
+        "Mevcut kodu analiz edip yerinde güncelleme yerine temiz bir Vue 3 kurulumuna geçiş planı hazırladım; modül modül taşıma ve sprint planı çıkardım.",
+        'Vue 2 + Vue CLI + Vuex yapısını Vue 3, TypeScript, Vite, Pinia ve Vue Router 4’e taşıdım; bileşenler Composition API (`<script setup lang="ts">`) ile yeniden yazıldı, BootstrapVue kaldırıldı.',
+        "Rol ve yetki (ACL) kurallarını eski ve yeni sürümde karşılaştıran bir denetim çıkarıp yetki geçişini doğruladım.",
+        "Sürücü başvuruları, sürücü programı, canlı harita ve dağıtım ekranlarındaki hataları ekiple birlikte giderdim.",
+        "Tanıtım sayfasını Vue 3 ve Vite ile yeniden yazdım.",
+        "Ekip çalışması Jira ve OpenProject üzerinde sprintlerle, iletişim Mattermost üzerinden yürüdü.",
+      ],
+      features: [
+        "Sürücü, restoran ve sipariş yönetimi",
+        "Dağıtım ekranı ve canlı harita",
+        "Rol ve yetki tabanlı erişim",
+        "Tanıtım sayfası",
+      ],
+    },
+    en: {
+      summary:
+        "Dispatch management panel for a food delivery company: migration from Vue 2 to Vue 3 and TypeScript, driver, order and live map screens.",
+      challenge:
+        "The panel ran on end-of-life Vue 2 (about 45k lines, BootstrapVue and Vuetify 2 mixed, no tests). It got no security updates and new features were slow to add.",
+      build: [
+        "Analyzed the existing code and planned a clean Vue 3 setup instead of an in-place upgrade, with a module-by-module migration and sprint plan.",
+        'Moved Vue 2 + Vue CLI + Vuex to Vue 3, TypeScript, Vite, Pinia and Vue Router 4; components were rewritten with the Composition API (`<script setup lang="ts">`) and BootstrapVue was removed.',
+        "Wrote an audit that compares role and permission (ACL) rules in the old and new versions to verify the permission migration.",
+        "Fixed bugs with the team on the driver applications, driver schedule, live map and dispatch screens.",
+        "Rewrote the landing page with Vue 3 and Vite.",
+        "The team worked in sprints on Jira and OpenProject and communicated on Mattermost.",
+      ],
+      features: [
+        "Driver, restaurant and order management",
+        "Dispatch screen and live map",
+        "Role and permission based access",
+        "Landing page",
+      ],
+    },
+  },
+  {
     slug: "kacadolar",
     name: "kacadolar.com",
     client: "kacadolar.com",
