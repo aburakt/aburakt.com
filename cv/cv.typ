@@ -70,7 +70,7 @@ TypeScript, with back-end experience in Node.js, Go, PostgreSQL and REST APIs.
 - Standardized front-end components to institutional UI/UX guidelines and introduced structured code review and documentation practices.
 
 #entry("Freelance Full-stack Developer", "Self-employed (aburakt.com)", "Ankara", "2025 – Present")
-- Built a reusable website platform (Astro, PocketBase, TypeScript, Bun) and used it to deliver 17 client websites, 11 in production: ebsbilgisayar.com, jciankara.com, expertup.com.tr, yucelplast.com, astop.org.tr, arolatmotors.com, mervekaderli.com, fibroteknoloji.com, dfcturkiye.org, yibder.org, rlaglobal.com.tr.
+- Built a reusable website platform (Astro, PocketBase, TypeScript, Bun) and used it to deliver 16 client websites, 10 in production: ebsbilgisayar.com, jciankara.com, expertup.com.tr, yucelplast.com, astop.org.tr, arolatmotors.com, mervekaderli.com, dfcturkiye.org, yibder.org, rlaglobal.com.tr.
 - Shared core is versioned with a SHA-256 lock file; a weekly GitHub Actions job opens update pull requests in every client repository.
 - Automated quality gates on every build: accessibility (WCAG basics: lang, alt text, heading order, labels), performance budget of 150 KB gzip per page, strict Content Security Policy (no inline script or style), SEO and JSON-LD structured data, responsive layout tests at many widths.
 - CI/CD with GitHub Actions and Cloudflare Pages; back-end deploys over SSH with backup, health check and automatic rollback. Self-hosted on Hetzner VPS (Linux, Caddy, systemd) with nightly offsite backups and monthly restore tests.
