@@ -1,5 +1,8 @@
 name: kisit-ts
 on: [pull_request]
+permissions:
+  contents: read
+
 jobs:
   yeni-kod:
     runs-on: ubuntu-latest

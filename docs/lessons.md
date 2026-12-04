@@ -1,0 +1,25 @@
+# Lessons
+
+<!-- lessons-bank: scanned 8fc03d0 2026-12-04 -->
+Site-specific lessons. It loads into every session through CLAUDE.md. Before touching a hotspot, read its line. After a fix, add or bump an entry.
+
+## Enforced (a check fails if you repeat it)
+| mistake | enforced by |
+|---|---|
+
+## Open lessons
+| area | lesson | seen | evidence |
+|---|---|---|---|
+| deploy | Cloudflare Pages output dir is `apps/web/dist`: set `pages_build_output_dir` in wrangler config, not the dashboard | 2 | 2ae255c, 2a6c900 |
+| routing | Redirect pages must keep the query string (meta refresh dropped the OAuth `?token`); use a JS redirect that copies `location.search` | 1 | 083b767 |
+| pwa | Service worker is network-first, never caches redirected responses, and its cache version is bumped on every change (Safari) | 2 | 8fda389, bbb288a |
+| lab | Interactive games and typing tests suspend vim navigation (`vim:suspend`/`vim:resume`); key handlers count only inside the editor | 2 | 0cc4c4d, 869fe5d |
+| i18n | Language switch keeps the current page; every new page needs both `/` and `/en/` routes | 2 | 9e33ed5, ef35aa0 |
+| seo | Each page sets its own canonical, `og:url` and article meta; article URLs have no `.md`, old ones redirect | 2 | ef35aa0, 207bdbe |
+
+## Hotspots
+| file | fixes | why it breaks |
+|---|---|---|
+| `apps/web/src/components/astro/Header.astro` | 4 | nav links and language switch built per locale |
+| `apps/web/src/pages/{,en/}dashboard.astro`, `index.astro` | 3 | TR and EN copies edited separately; change both |
+| `apps/web/public/sw.js` | 2 | stale cache on Safari unless the version bumps |
