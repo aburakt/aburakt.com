@@ -1,0 +1,24 @@
+name: kisit-ts
+on: [pull_request]
+jobs:
+  yeni-kod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # biome --changed ana dalla farkı okur
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      # Kademeli kilit: yalnız ana dala göre değişen dosyalar denetlenir; eski borç dosyaya dokundukça erir.
+      - run: bun run lint:new
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: bun install
+      # apps/web build, verify/checks.json satırları (verify/FEATURES.md)
+      - run: node scripts/verify.mjs

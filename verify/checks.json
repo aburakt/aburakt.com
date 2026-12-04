@@ -1,0 +1,245 @@
+{
+  "build": "bun run build",
+  "dist": "apps/web/dist",
+  "checks": [
+    {
+      "name": "Ana sayfa",
+      "path": "/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Güçlü dijital platformlar inşa eden full-stack gel"
+      ]
+    },
+    {
+      "name": "Ben Ahmet Burak Tekin, Türkiye'nin kamu sektörüne güvenilir ",
+      "path": "/about/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Hakkımda | Ahmet Burak Tekin"
+      ]
+    },
+    {
+      "name": "Articles",
+      "path": "/articles/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Articles"
+      ]
+    },
+    {
+      "name": "Delivering Analytics Across 81 Provinces",
+      "path": "/articles/analytics-across-81-provinces/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Delivering Analytics Across 81 Provinces"
+      ]
+    },
+    {
+      "name": "Ahmet Burak Tekin · CV",
+      "path": "/cv/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Ahmet Burak Tekin · CV"
+      ]
+    },
+    {
+      "name": "/dashboard/",
+      "path": "/dashboard/",
+      "has": []
+    },
+    {
+      "name": "Full-stack developer building resilient digital platforms.",
+      "path": "/en/",
+      "has": [
+        "<html lang=\"en\"",
+        "Full-stack developer building resilient digital pl"
+      ]
+    },
+    {
+      "name": "I'm Ahmet Burak Tekin, a front-end-focused full-stack develo",
+      "path": "/en/about/",
+      "has": [
+        "<html lang=\"en\"",
+        "About | Ahmet Burak Tekin"
+      ]
+    },
+    {
+      "name": "Articles",
+      "path": "/en/articles/",
+      "has": [
+        "<html lang=\"en\"",
+        "Articles"
+      ]
+    },
+    {
+      "name": "Ahmet Burak Tekin · CV",
+      "path": "/en/cv/",
+      "has": [
+        "<html lang=\"en\"",
+        "Ahmet Burak Tekin · CV"
+      ]
+    },
+    {
+      "name": "/en/dashboard/",
+      "path": "/en/dashboard/",
+      "has": []
+    },
+    {
+      "name": "Lab",
+      "path": "/en/lab/",
+      "has": [
+        "<html lang=\"en\"",
+        "Lab"
+      ]
+    },
+    {
+      "name": "/en/playground/",
+      "path": "/en/playground/",
+      "has": []
+    },
+    {
+      "name": "Portfolio",
+      "path": "/en/portfolio/",
+      "has": [
+        "<html lang=\"en\"",
+        "Portfolio"
+      ]
+    },
+    {
+      "name": "Lab",
+      "path": "/lab/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Lab"
+      ]
+    },
+    {
+      "name": "İstatistikler",
+      "path": "/lab/stats/",
+      "has": [
+        "<html lang=\"tr\"",
+        "İstatistikler"
+      ]
+    },
+    {
+      "name": "Yazma Merkezi",
+      "path": "/lab/typing/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Yazma Merkezi"
+      ]
+    },
+    {
+      "name": "Yazma Oyunları",
+      "path": "/lab/typing/games/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Yazma Oyunları"
+      ]
+    },
+    {
+      "name": "Yazma Dersleri",
+      "path": "/lab/typing/lessons/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Yazma Dersleri"
+      ]
+    },
+    {
+      "name": "Hız Yarışı",
+      "path": "/lab/typing/speed/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Hız Yarışı"
+      ]
+    },
+    {
+      "name": "Yazma Testi",
+      "path": "/lab/typing/test/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Yazma Testi"
+      ]
+    },
+    {
+      "name": "Vim Öğrenme Merkezi",
+      "path": "/lab/vim/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Vim Öğrenme Merkezi"
+      ]
+    },
+    {
+      "name": "Vim Oyunları",
+      "path": "/lab/vim/games/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Vim Oyunları"
+      ]
+    },
+    {
+      "name": "Vim Hareketleri & Cheatsheet",
+      "path": "/lab/vim/motions/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Vim Hareketleri &amp; Cheatsheet | Ahmet Burak Tekin"
+      ]
+    },
+    {
+      "name": "İnteraktif Alıştırmalar",
+      "path": "/lab/vim/practice/",
+      "has": [
+        "<html lang=\"tr\"",
+        "İnteraktif Alıştırmalar"
+      ]
+    },
+    {
+      "name": "/playground/",
+      "path": "/playground/",
+      "has": []
+    },
+    {
+      "name": "Portfolyo",
+      "path": "/portfolio/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Portfolyo"
+      ]
+    },
+    {
+      "name": "Arolat Motors",
+      "path": "/portfolio/arolatmotors/",
+      "has": [
+        "<html lang=\"tr\"",
+        "Arolat Motors"
+      ]
+    },
+    {
+      "name": "404 sayfası",
+      "path": "/yok-boyle-bir-sayfa-verify/",
+      "status": 404
+    },
+    {
+      "name": "Sitemap",
+      "path": "/sitemap-index.xml"
+    },
+    {
+      "name": "Robots",
+      "path": "/robots.txt",
+      "has": [
+        "Sitemap:"
+      ]
+    },
+    {
+      "name": "Güvenlik başlıkları",
+      "path": "/_headers",
+      "has": [],
+      "local": true
+    },
+    {
+      "name": "Yönlendirmeler",
+      "path": "/_redirects",
+      "local": true
+    }
+  ]
+}

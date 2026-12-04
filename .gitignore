@@ -43,3 +43,6 @@ pnpm-debug.log*
 bun.lock
 pnpm-lock.yaml
 .playwright-mcp/
+
+# karar izi, commit edilmez
+.audit/

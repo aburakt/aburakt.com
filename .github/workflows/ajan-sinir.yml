@@ -1,0 +1,37 @@
+name: ajan-sinir
+# pull_request_target: workflow base branch'teki haliyle çalışır. Ajan bu dosyayı PR'ında
+# değiştirse bile kendi değiştirdiği sürüm koşmaz. PR kodu çalıştırılmaz, sadece diff okunur.
+on: pull_request_target
+permissions:
+  contents: read
+jobs:
+  korumali-dosya:
+    if: startsWith(github.head_ref, 'claude/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: PR'ı getir (çalıştırmadan)
+        run: git fetch --no-tags origin "pull/${{ github.event.pull_request.number }}/head:pr"
+      - name: Ajan kendi kurallarına dokunmamış olmalı
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          yasak='^(\.github/|\.golangci\.ya?ml$|phpstan(\.dist)?\.neon(\.dist)?$|eslint\.config\.|\.oxlintrc\.json$|scripts/guard-|CLAUDE\.md$|AGENTS\.md$|Makefile$)|(^|/)(pb_)?migrations/|(^|/)Dockerfile$|(^|/)public/_headers$|(^|/)internal/auth/|(^|/)(payment|payments|odeme)/|(^|/)biome\.jsonc?$'
+          ihlal=$(git diff --name-only "$BASE...pr" | grep -E "$yasak" || true)
+          if [ -n "$ihlal" ]; then
+            echo "::error::Ajan korumalı dosyalara dokundu:"; echo "$ihlal"; exit 1
+          fi
+          komut=$(git diff "$BASE...pr" -- package.json composer.json | grep -E '^[+-][[:space:]]*"(lint|verify|test|analyse|phpstan|check)[^"]*"[[:space:]]*:' || true)
+          if [ -n "$komut" ]; then
+            echo "::error::Ajan lint/verify/test komutunu değiştirdi:"; echo "$komut"; exit 1
+          fi
+          borc='(^|/)(phpstan-baseline[^/]*\.neon|(eslint|oxlint)-suppressions\.json)$'
+          git diff --numstat "$BASE...pr" | while read -r ekl sil dosya; do
+            if echo "$dosya" | grep -qE "$borc" && [ "$ekl" != "0" ]; then
+              echo "::error::$dosya içine $ekl satır eklendi. Borç gizlenemez, sadece azaltılabilir."
+              exit 1
+            fi
+          done
