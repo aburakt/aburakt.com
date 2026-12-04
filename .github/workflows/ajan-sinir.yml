@@ -14,7 +14,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: PR'ı getir (çalıştırmadan)
-        run: git fetch --no-tags origin "pull/${{ github.event.pull_request.number }}/head:pr"
+        # Kimlik checkout'ta saklanmaz (persist-credentials: false); özel repoda fetch
+        # salt okunur token'ı yalnız bu komuta başlık olarak verir.
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            fetch --no-tags origin "pull/${{ github.event.pull_request.number }}/head:pr"
       - name: Ajan kendi kurallarına dokunmamış olmalı
         env:
           BASE: origin/${{ github.base_ref }}
