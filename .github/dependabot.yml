@@ -7,6 +7,10 @@ updates:
     groups:
       bun:
         patterns: ["*"]
+    # TypeScript 7'yi @astrojs/check henüz desteklemiyor (peer ^5 || ^6).
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
