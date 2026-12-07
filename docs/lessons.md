@@ -16,6 +16,7 @@ Site-specific lessons. It loads into every session through CLAUDE.md. Before tou
 | lab | Interactive games and typing tests suspend vim navigation (`vim:suspend`/`vim:resume`); key handlers count only inside the editor | 2 | 0cc4c4d, 869fe5d |
 | i18n | Language switch keeps the current page; every new page needs both `/` and `/en/` routes | 2 | 9e33ed5, ef35aa0 |
 | seo | Each page sets its own canonical, `og:url` and article meta; article URLs have no `.md`, old ones redirect | 2 | ef35aa0, 207bdbe |
+| deps | TypeScript major waits for `@astrojs/check` peer support (TS 7 broke the npm install on Pages); TS 6 drops `baseUrl` | 1 | dependabot #29, 2026-12-07 |
 
 ## Hotspots
 | file | fixes | why it breaks |
