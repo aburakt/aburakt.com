@@ -111,7 +111,7 @@ TypeScript, with back-end experience in Node.js, Go, PostgreSQL and REST APIs.
 *AI:* RAG, on-premise LLM integration, Open WebUI, AI-assisted development (Claude Code), n8n automation
 
 #section("Education")
-#entry("BS, Management Information Systems (in progress, expected 2027)", "Anadolu University", "", "Sep 2018 – Present")
+#entry("BS, Management Information Systems", "Anadolu University", "", "Sep 2018 – Jun 2027")
 #entry("Associate Degree, Computer Programming", "Ankara University", "", "Sep 2014 – May 2016")
 
 #section("Certifications")
