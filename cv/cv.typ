@@ -1,7 +1,7 @@
 // Ahmet Burak Tekin CV kaynağı (ATS uyumlu: tek sütun, tablo/ikon yok, standart başlıklar).
 // Derleme: bkz. cv/README.md. Uzun tire (U+2014) kullanılmaz; tarih aralığında kısa tire (U+2013).
 
-#let version = "2026-12" // PDF adıyla aynı tutulur
+#let version = "2026-12b" // PDF adıyla aynı tutulur
 #let keywords = (
   "Full-stack Developer", "Front-end Developer", "React", "TypeScript", "Node.js", "Go",
   "Astro", "PocketBase", "PostgreSQL", "REST API", "CI/CD", "GitHub Actions", "Cloudflare",
@@ -111,7 +111,7 @@ TypeScript, with back-end experience in Node.js, Go, PostgreSQL and REST APIs.
 *AI:* RAG, on-premise LLM integration, Open WebUI, AI-assisted development (Claude Code), n8n automation
 
 #section("Education")
-#entry("BS, Management Information Systems (in progress, expected 2027)", "Anadolu University", "", "Sep 2018 – Present")
+#entry("BS, Management Information Systems", "Anadolu University", "", "Sep 2018 – Jun 2027")
 #entry("Associate Degree, Computer Programming", "Ankara University", "", "Sep 2014 – May 2016")
 
 #section("Certifications")
