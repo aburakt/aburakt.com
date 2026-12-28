@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
-import { findKey, type Layout } from './keyboardLayouts'
-import Keyboard from './Keyboard'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { saveTypingStat } from '../useAuth'
-import { useVimSuspend } from '../useVimSuspend'
+import { useGameSession, useResultKeys } from '../useGameSession'
+import Keyboard from './Keyboard'
+import { findKey, type Layout } from './keyboardLayouts'
+import TargetText from './TargetText'
+import { accuracyOf, wpmOf } from './typedChar'
+import { useTypedText } from './useTypedText'
 
 interface Props {
   locale: string
@@ -60,9 +63,7 @@ interface TestResult {
   wpm: number
   accuracy: number
   time: number
-  correct: number
-  incorrect: number
-  total: number
+  errors: number
 }
 
 export default function TypingTest({ locale }: Props) {
@@ -70,133 +71,68 @@ export default function TypingTest({ locale }: Props) {
   const layout: Layout = tr ? 'tr' : 'en'
   const [duration, setDuration] = useState(30)
   const [state, setState] = useState<'config' | 'playing' | 'done'>('config')
-  useVimSuspend(state === 'playing')
   const [text, setText] = useState('')
-  const [typed, setTyped] = useState('')
-  const [errors, setErrors] = useState(0)
-  const [startTime, setStartTime] = useState<number | null>(null)
+  const { run, view, press, reset } = useTypedText()
+  const { typed, errors, startedAt } = view
   const [timeLeft, setTimeLeft] = useState(0)
   const [result, setResult] = useState<TestResult | null>(null)
   const [history, setHistory] = useState<TestResult[]>([])
   const containerRef = useRef<HTMLDivElement>(null)
-  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
-  const typedRef = useRef('')
-  const errorsRef = useRef(0)
-  const textRef = useRef('')
 
-  const pos = typed.length
-  const currentChar = pos < text.length ? text[pos] : undefined
-  const keyDef = currentChar ? findKey(layout, currentChar) : undefined
+  useGameSession({
+    playing: state === 'playing',
+    focus: () => containerRef.current?.focus(),
+    onQuit: () => setState('config'),
+  })
+  const resultRef = useResultKeys(state === 'done', startTest)
 
-  function generateText() {
-    const pool = tr ? trTexts : enTexts
-    const shuffled = [...pool].sort(() => Math.random() - 0.5)
-    // Use many sentences so user can't finish in time
-    return shuffled.join(' ')
-  }
+  const next = text[typed.length]
+  const keyDef = next ? findKey(layout, next) : undefined
+  const elapsed = startedAt ? Date.now() - startedAt : 0
+  const liveWpm = elapsed > 1000 ? wpmOf(typed.length, elapsed) : 0
 
   function startTest() {
-    const t = generateText()
-    setText(t)
-    textRef.current = t
-    setTyped('')
-    typedRef.current = ''
-    setErrors(0)
-    errorsRef.current = 0
-    setStartTime(null)
+    // every sentence twice: more than anyone types in the longest test
+    const pool = tr ? trTexts : enTexts
+    const shuffled = () => [...pool].sort(() => Math.random() - 0.5)
+    setText([...shuffled(), ...shuffled()].join(' '))
+    reset()
     setTimeLeft(duration)
-    setResult(null)
     setState('playing')
-    setTimeout(() => containerRef.current?.focus(), 50)
   }
 
-  // Countdown timer
+  // The countdown starts with the first key
   useEffect(() => {
-    if (state !== 'playing' || startTime === null) return
-    timerRef.current = setInterval(() => {
-      const elapsed = (Date.now() - startTime) / 1000
-      const remaining = Math.max(duration - elapsed, 0)
-      setTimeLeft(Math.ceil(remaining))
-      if (remaining <= 0) {
-        clearInterval(timerRef.current)
-        finishTest()
+    if (state !== 'playing' || !startedAt) return
+    const timer = setInterval(() => {
+      const remaining = duration - (Date.now() - startedAt) / 1000
+      setTimeLeft(Math.max(Math.ceil(remaining), 0))
+      if (remaining > 0) return
+      clearInterval(timer)
+      const res: TestResult = {
+        wpm: wpmOf(run.current.typed.length, duration * 1000),
+        accuracy: accuracyOf(run.current.typed, text),
+        time: duration,
+        errors: run.current.errors,
       }
+      setResult(res)
+      setHistory((h) => [...h, res])
+      setState('done')
+      saveTypingStat({ mode: 'test', wpm: res.wpm, accuracy: res.accuracy, duration_s: duration, layout })
     }, 100)
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
-  }, [state, startTime, duration])
-
-  function finishTest() {
-    const currentTyped = typedRef.current
-    const currentText = textRef.current
-    const currentErrors = errorsRef.current
-    const charsTyped = currentTyped.length
-    const correct = currentTyped.split('').filter((c, i) => c === currentText[i]).length
-    const accuracy = charsTyped > 0 ? Math.round((correct / charsTyped) * 100) : 100
-    const wpm = Math.round((charsTyped / 5) / (duration / 60))
-    const res: TestResult = {
-      wpm,
-      accuracy,
-      time: duration,
-      correct,
-      incorrect: currentErrors,
-      total: charsTyped,
-    }
-    setResult(res)
-    setState('done')
-    setHistory((h) => [...h, res])
-    saveTypingStat({ mode: 'test', wpm, accuracy, duration_s: duration, layout })
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (state !== 'playing') return
-    if (e.ctrlKey || e.altKey || e.metaKey) return
-
-    if (e.key === 'Backspace') {
-      e.preventDefault()
-      setTyped((t) => {
-        const updated = t.slice(0, -1)
-        typedRef.current = updated
-        return updated
-      })
-      return
-    }
-
-    if (e.key.length !== 1) return
-    e.preventDefault()
-
-    if (!startTime) setStartTime(Date.now())
-
-    const expected = text[pos]
-    if (e.key !== expected) {
-      setErrors((err) => err + 1)
-      errorsRef.current += 1
-    }
-    const next = typed + e.key
-    setTyped(next)
-    typedRef.current = next
-  }
-
-  // Live WPM
-  const elapsed = startTime ? (Date.now() - startTime) / 1000 : 0
-  const liveWpm = elapsed > 1 ? Math.round(((typed.length / 5) / elapsed) * 60) : 0
-
-  function resetTest() {
-    setState('config')
-    setResult(null)
-    if (timerRef.current) clearInterval(timerRef.current)
-  }
+    return () => clearInterval(timer)
+  }, [state, startedAt, duration, text, layout, run])
 
   if (state === 'config') {
     return (
       <div className="space-y-6">
         <div>
-          <label className="mb-2 block text-sm text-green-600">
-            {tr ? 'Süre' : 'Duration'}
-          </label>
+          <p className="mb-2 text-sm text-green-600">{tr ? 'Süre' : 'Duration'}</p>
           <div className="flex gap-2">
             {durations.map((d) => (
               <button
                 key={d}
+                type="button"
                 onClick={() => setDuration(d)}
                 className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
                   duration === d
@@ -211,6 +147,7 @@ export default function TypingTest({ locale }: Props) {
         </div>
 
         <button
+          type="button"
           onClick={startTest}
           className="rounded-lg bg-green-600 px-8 py-3 text-sm font-medium text-black transition hover:bg-green-500"
         >
@@ -237,7 +174,7 @@ export default function TypingTest({ locale }: Props) {
 
   if (state === 'done' && result) {
     return (
-      <div className="space-y-6">
+      <div ref={resultRef} tabIndex={-1} className="space-y-6 outline-none">
         <div className="rounded-xl bg-green-950/20 p-8 text-center">
           <p className="text-5xl font-bold text-green-400">{result.wpm}</p>
           <p className="mt-1 text-sm text-green-700">WPM</p>
@@ -251,25 +188,28 @@ export default function TypingTest({ locale }: Props) {
               <p className="text-xs text-green-700">{tr ? 'Süre' : 'Time'}</p>
             </div>
             <div>
-              <p className="text-2xl font-semibold text-red-400">{result.incorrect}</p>
+              <p className="text-2xl font-semibold text-red-400">{result.errors}</p>
               <p className="text-xs text-green-700">{tr ? 'Hata' : 'Errors'}</p>
             </div>
           </div>
         </div>
         <div className="flex justify-center gap-3">
           <button
+            type="button"
             onClick={startTest}
             className="rounded-lg bg-green-600 px-6 py-2 text-sm font-medium text-black transition hover:bg-green-500"
           >
             {tr ? 'Tekrar Dene' : 'Try Again'}
           </button>
           <button
-            onClick={resetTest}
+            type="button"
+            onClick={() => setState('config')}
             className="rounded-lg border border-green-900/30 px-6 py-2 text-sm text-green-400 transition hover:border-green-500/50"
           >
             {tr ? 'Ayarlar' : 'Settings'}
           </button>
         </div>
+        <p className="text-center text-xs text-green-700">Enter: {tr ? 'tekrar dene' : 'try again'}</p>
       </div>
     )
   }
@@ -278,8 +218,10 @@ export default function TypingTest({ locale }: Props) {
   return (
     <div
       ref={containerRef}
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
+      tabIndex={-1}
+      role="application"
+      aria-label={tr ? 'Yazma alanı' : 'Typing area'}
+      onKeyDown={(e: KeyboardEvent) => press(e, text)}
       data-vim-insert
       className="space-y-4 outline-none"
     >
@@ -302,24 +244,12 @@ export default function TypingTest({ locale }: Props) {
         />
       </div>
 
-      <div className="rounded-lg border border-green-900/30 bg-black p-6 font-mono text-lg leading-relaxed tracking-wide">
-        {text.split('').slice(0, Math.max(pos + 200, 300)).map((char, i) => {
-          let cls = 'text-green-800'
-          if (i < pos) {
-            cls = typed[i] === char ? 'text-green-400' : 'text-red-400 underline'
-          } else if (i === pos) {
-            cls = 'bg-green-500/30 text-green-400 border-b-2 border-green-500'
-          }
-          return (
-            <span key={i} className={cls}>
-              {char === ' ' && i === pos ? '\u00A0' : char}
-            </span>
-          )
-        })}
-      </div>
+      <TargetText text={text.slice(0, Math.max(typed.length + 200, 300))} typed={typed} />
+
+      <p className="text-xs text-green-700">Esc: {tr ? 'bırak' : 'quit'}</p>
 
       <div className="mt-4">
-        <Keyboard layout={layout} activeKey={currentChar} activeFinger={keyDef?.finger} />
+        <Keyboard layout={layout} activeKey={keyDef?.key} activeFinger={keyDef?.finger} />
       </div>
     </div>
   )

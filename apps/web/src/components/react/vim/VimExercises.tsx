@@ -5,6 +5,7 @@ import { defaultKeymap } from '@codemirror/commands'
 import { vim } from '@replit/codemirror-vim'
 import { javascript } from '@codemirror/lang-javascript'
 import { exercises, type VimExercise } from './exerciseData'
+import { clearVimState, setVimCommands } from './vimCommands'
 
 interface Props {
   locale: string
@@ -63,12 +64,19 @@ export default function VimExercises({ locale }: Props) {
   const tr = locale === 'tr'
   const exercise = exercises[currentIdx]
 
+  // The keyboard goes back to the editor after every button
+  const goTo = useCallback((idx: number) => {
+    if (exercises[idx]) setCurrentIdx(idx)
+    viewRef.current?.focus()
+  }, [])
+
   const initEditor = useCallback((ex: VimExercise) => {
     if (!editorRef.current) return
     if (viewRef.current) {
       viewRef.current.destroy()
     }
 
+    clearVimState()
     const state = EditorState.create({
       doc: ex.initialContent,
       extensions: [
@@ -89,13 +97,20 @@ export default function VimExercises({ locale }: Props) {
       ],
     })
 
-    viewRef.current = new EditorView({
+    const view = new EditorView({
       state,
       parent: editorRef.current,
     })
-
-    viewRef.current.focus()
-  }, [tr])
+    viewRef.current = view
+    const idx = exercises.indexOf(ex)
+    setVimCommands(view, {
+      // back to the site shortcuts
+      quit: () => view.contentDOM.blur(),
+      next: () => goTo(idx + 1),
+      previous: () => goTo(idx - 1),
+    })
+    view.focus()
+  }, [tr, goTo])
 
   useEffect(() => {
     initEditor(exercise)
@@ -118,23 +133,12 @@ export default function VimExercises({ locale }: Props) {
     if (isDone(viewRef.current.state, exercise)) {
       setSolved((s) => new Set(s).add(exercise.id))
     }
+    viewRef.current.focus()
   }
 
   function resetExercise() {
     initEditor(exercise)
     setShowHint(false)
-  }
-
-  function nextExercise() {
-    if (currentIdx < exercises.length - 1) {
-      setCurrentIdx(currentIdx + 1)
-    }
-  }
-
-  function prevExercise() {
-    if (currentIdx > 0) {
-      setCurrentIdx(currentIdx - 1)
-    }
   }
 
   const isSolved = solved.has(exercise.id)
@@ -148,14 +152,12 @@ export default function VimExercises({ locale }: Props) {
             {exercises.map((ex, i) => (
               <button
                 key={ex.id}
-                onClick={() => setCurrentIdx(i)}
+                type="button"
+                onClick={() => goTo(i)}
                 className={`h-2 flex-1 rounded-full transition ${
-                  i === currentIdx
-                    ? 'bg-green-500'
-                    : solved.has(ex.id)
-                      ? 'bg-green-500'
-                      : 'bg-green-900/30'
-                }`}
+                  solved.has(ex.id) ? 'bg-green-500' : 'bg-green-900/30'
+                } ${i === currentIdx ? 'ring-2 ring-amber-400' : ''}`}
+                aria-current={i === currentIdx ? 'step' : undefined}
                 title={`${tr ? 'Görev' : 'Task'} ${i + 1}`}
               />
             ))}
@@ -225,7 +227,7 @@ export default function VimExercises({ locale }: Props) {
       {showHint && (
         <div className="rounded-lg border border-green-500/30 bg-green-500/5 p-4">
           <p className="text-sm text-green-400 flex items-start gap-1.5">
-            <svg className="h-4 w-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" /></svg>
+            <svg aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" /></svg>
             {tr ? exercise.hintTr : exercise.hint}
           </p>
         </div>
@@ -248,38 +250,56 @@ export default function VimExercises({ locale }: Props) {
       {/* Controls */}
       <div className="flex flex-wrap items-center gap-3">
         <button
-          onClick={prevExercise}
+          type="button"
+          onClick={() => goTo(currentIdx - 1)}
           disabled={currentIdx === 0}
           className="rounded-lg border border-green-900/30 px-4 py-2 text-sm font-medium text-green-400 transition hover:border-green-500/50 disabled:opacity-30"
         >
           ← {tr ? 'Önceki' : 'Previous'}
         </button>
         <button
+          type="button"
           onClick={checkSolution}
           className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-black transition hover:bg-green-500"
         >
           {tr ? 'Kontrol Et' : 'Check'}
         </button>
         <button
+          type="button"
           onClick={resetExercise}
           className="rounded-lg border border-green-900/30 px-4 py-2 text-sm font-medium text-green-400 transition hover:border-green-500/50"
         >
           {tr ? 'Sıfırla' : 'Reset'}
         </button>
         <button
-          onClick={() => { setShowHint(true); setUsedHint(true) }}
+          type="button"
+          onClick={() => {
+            setShowHint(true)
+            setUsedHint(true)
+            viewRef.current?.focus()
+          }}
           className="rounded-lg border border-green-900/30 px-4 py-2 text-sm font-medium text-green-400 transition hover:border-green-500/50"
         >
           ? {tr ? 'İpucu' : 'Hint'}
         </button>
         <button
-          onClick={nextExercise}
+          type="button"
+          onClick={() => goTo(currentIdx + 1)}
           disabled={currentIdx === exercises.length - 1}
           className="rounded-lg border border-green-900/30 px-4 py-2 text-sm font-medium text-green-400 transition hover:border-green-500/50 disabled:opacity-30"
         >
           {tr ? 'Sonraki' : 'Next'} →
         </button>
       </div>
+
+      <p className="text-xs text-green-700">
+        <kbd className="font-mono text-green-400">:n</kbd> {tr ? 'sonraki görev' : 'next task'}
+        {' · '}
+        <kbd className="font-mono text-green-400">:prev</kbd> {tr ? 'önceki görev' : 'previous task'}
+        {' · '}
+        <kbd className="font-mono text-green-400">:q</kbd>{' '}
+        {tr ? 'editörden çık, site kısayollarına dön' : 'leave the editor, back to the site shortcuts'}
+      </p>
 
       {/* Desktop only notice */}
       <p className="text-center text-xs text-green-800 sm:hidden">

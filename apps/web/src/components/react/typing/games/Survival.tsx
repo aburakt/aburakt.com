@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { saveTypingStat } from '../../useAuth'
-import { useVimSuspend } from '../../useVimSuspend'
+import { wpmOf } from '../typedChar'
+import { CurrentWord, type Phase, WordGame, WordInput } from './WordGame'
 
 interface Props {
   locale: string
@@ -28,154 +29,134 @@ const trWords = [
   'programlama', 'uygulama', 'performans', 'veritabanı',
 ]
 
+const LIVES = 3
+
+/** The higher the score, the longer the words */
+function pickWord(pool: string[], score: number, previous: string): string {
+  const maxLength = score < 5 ? 3 : score < 15 ? 5 : score < 30 ? 8 : Number.POSITIVE_INFINITY
+  const words = pool.filter((w) => w.length <= maxLength && w !== previous)
+  return words[Math.floor(Math.random() * words.length)]
+}
+
+/** 5 seconds for the first word, 1.5 at the end */
+const timeFor = (score: number) => Math.max(5000 - score * 100, 1500)
+
+const newGame = () => ({
+  word: '',
+  input: '',
+  score: 0,
+  streak: 0,
+  lives: LIVES,
+  chars: 0,
+  startedAt: Date.now(),
+  wordAt: Date.now(),
+})
+
 export default function Survival({ locale }: Props) {
   const tr = locale === 'tr'
   const pool = tr ? trWords : enWords
 
-  const [state, setState] = useState<'idle' | 'playing' | 'done'>('idle')
-  useVimSuspend(state === 'playing')
-  const [currentWord, setCurrentWord] = useState('')
-  const [input, setInput] = useState('')
-  const [score, setScore] = useState(0)
-  const [lives, setLives] = useState(3)
-  const [timeLeft, setTimeLeft] = useState(5000) // ms
-  const [maxTime, setMaxTime] = useState(5000)
-  const [streak, setStreak] = useState(0)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
-  const startTimeRef = useRef(0)
-  const gameStartRef = useRef(0)
+  const [phase, setPhase] = useState<Phase>('idle')
+  // The game lives in a ref: keys and the timer may both change it before React renders
+  const game = useRef(newGame())
+  const [, render] = useReducer((n: number) => n + 1, 0)
 
-  const getWordForLevel = useCallback((lvl: number) => {
-    // As score increases, pick longer words
-    let filtered: string[]
-    if (lvl < 5) {
-      filtered = pool.filter((w) => w.length <= 3)
-    } else if (lvl < 15) {
-      filtered = pool.filter((w) => w.length <= 5)
-    } else if (lvl < 30) {
-      filtered = pool.filter((w) => w.length <= 8)
-    } else {
-      filtered = pool
-    }
-    if (filtered.length === 0) filtered = pool
-    return filtered[Math.floor(Math.random() * filtered.length)]
-  }, [pool])
+  function nextWord() {
+    const g = game.current
+    g.word = pickWord(pool, g.score, g.word)
+    g.input = ''
+    g.wordAt = Date.now()
+  }
 
-  const nextRound = useCallback((currentScore: number) => {
-    const word = getWordForLevel(currentScore)
-    setCurrentWord(word)
-    setInput('')
-    // Decrease time as score increases, min 1500ms
-    const newMax = Math.max(5000 - currentScore * 100, 1500)
-    setMaxTime(newMax)
-    setTimeLeft(newMax)
-    startTimeRef.current = Date.now()
-  }, [getWordForLevel])
-
-  // Save stat when game ends
-  useEffect(() => {
-    if (state === 'done') {
-      const elapsed = Math.round((Date.now() - gameStartRef.current) / 1000)
-      saveTypingStat({ mode: 'game', wpm: score, accuracy: 100, duration_s: elapsed, layout: 'en' })
-    }
-  }, [state, score])
+  function loseLife() {
+    const g = game.current
+    g.lives--
+    g.streak = 0
+    g.input = ''
+    if (g.lives > 0) return
+    setPhase('done')
+    const elapsed = Date.now() - g.startedAt
+    saveTypingStat({
+      mode: 'game',
+      wpm: wpmOf(g.chars, elapsed),
+      accuracy: Math.round((g.score / (g.score + LIVES)) * 100),
+      duration_s: Math.round(elapsed / 1000),
+      layout: tr ? 'tr' : 'en',
+    })
+  }
 
   function startGame() {
-    setScore(0)
-    setLives(3)
-    setStreak(0)
-    setState('playing')
-    gameStartRef.current = Date.now()
-    nextRound(0)
-    setTimeout(() => inputRef.current?.focus(), 50)
+    game.current = newGame()
+    nextWord()
+    setPhase('playing')
   }
 
-  useEffect(() => {
-    if (state !== 'playing') return
-    timerRef.current = setInterval(() => {
-      const elapsed = Date.now() - startTimeRef.current
-      const remaining = maxTime - elapsed
-      if (remaining <= 0) {
-        setLives((l) => {
-          const newLives = l - 1
-          if (newLives <= 0) {
-            setState('done')
-            return 0
-          }
-          return newLives
-        })
-        setStreak(0)
-        setScore((s) => {
-          nextRound(s)
-          return s
-        })
-      } else {
-        setTimeLeft(remaining)
-      }
-    }, 50)
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
-  }, [state, maxTime, nextRound])
-
-  function handleInput(e: React.ChangeEvent<HTMLInputElement>) {
-    const val = e.target.value
-
-    if (val.endsWith(' ') || val.endsWith('\n')) {
-      const trimmed = val.trim()
-      // a stray space before the word is not an attempt
-      if (trimmed === '') {
-        setInput('')
-        return
-      }
-      if (trimmed === currentWord) {
-        const newScore = score + 1
-        setScore(newScore)
-        setStreak((s) => s + 1)
-        nextRound(newScore)
-      } else {
-        setLives((l) => {
-          const newLives = l - 1
-          if (newLives <= 0) {
-            setState('done')
-            return 0
-          }
-          return newLives
-        })
-        setStreak(0)
-        setInput('')
-      }
-      return
+  // the timer has to call this render's functions, not those of the first one
+  const tick = useRef(() => {})
+  tick.current = () => {
+    const g = game.current
+    if (Date.now() - g.wordAt >= timeFor(g.score)) {
+      loseLife()
+      if (g.lives > 0) nextWord()
     }
-    setInput(val)
+    render()
+  }
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const timer = setInterval(() => tick.current(), 50)
+    return () => clearInterval(timer)
+  }, [phase])
+
+  function handleInput(value: string) {
+    const g = game.current
+    if (g.lives === 0) return
+    const typed = value.trim()
+    if (!value.endsWith(' ')) g.input = value
+    // a stray space before the word is not an attempt
+    else if (!typed) g.input = ''
+    else if (typed === g.word) {
+      g.score++
+      g.streak++
+      g.chars += g.word.length + 1
+      nextWord()
+    } else loseLife()
+    render()
   }
 
-  const timePercent = (timeLeft / maxTime) * 100
+  const g = game.current
+  const maxTime = timeFor(g.score)
+  const timePercent = Math.max(100 - ((Date.now() - g.wordAt) / maxTime) * 100, 0)
   const timeColor = timePercent > 50 ? 'bg-green-500' : timePercent > 25 ? 'bg-yellow-500' : 'bg-red-500'
 
   return (
-    <div className="rounded-xl border border-green-900/30 bg-green-950/20 p-6">
-      <h2 className="text-lg font-semibold text-green-400">💀 Survival</h2>
-      <p className="mt-1 text-sm text-green-600">
-        {tr
-          ? 'Her kelimeyi süre dolmadan yazın. Zorluk giderek artar. 3 can hakkınız var.'
-          : 'Type each word before time runs out. Difficulty increases. You have 3 lives.'}
-      </p>
-
-      {state === 'idle' && (
-        <button
-          onClick={startGame}
-          className="mt-4 rounded-lg bg-green-600 px-6 py-2 text-sm font-medium text-black transition hover:bg-green-500"
-        >
-          {tr ? 'Başla' : 'Start'}
-        </button>
-      )}
-
-      {state === 'playing' && (
+    <WordGame
+      tr={tr}
+      title="💀 Survival"
+      description={
+        tr
+          ? 'Her kelimeyi süre dolmadan yazıp boşluk ile onaylayın. Zorluk giderek artar. 3 can hakkınız var.'
+          : 'Type each word before time runs out, press space to submit. Difficulty increases. You have 3 lives.'
+      }
+      phase={phase}
+      onStart={startGame}
+      onQuit={() => setPhase('idle')}
+      result={
+        <div className="rounded-lg bg-green-500/10 p-6">
+          <p className="text-4xl font-bold text-green-400">{g.score}</p>
+          <p className="text-sm text-green-700">{tr ? 'kelime' : 'words'}</p>
+        </div>
+      }
+    >
+      {(inputRef) => (
         <div className="mt-4 space-y-4">
           <div className="flex items-center justify-between text-xs text-green-700">
-            <span>{tr ? 'Skor' : 'Score'}: <span className="text-green-400 font-bold">{score}</span></span>
-            <span>{tr ? 'Seri' : 'Streak'}: <span className="text-amber-400">{streak}</span></span>
-            <span className="text-lg">{'❤️'.repeat(lives)}</span>
+            <span>
+              {tr ? 'Skor' : 'Score'}: <span className="text-green-400 font-bold">{g.score}</span>
+            </span>
+            <span>
+              {tr ? 'Seri' : 'Streak'}: <span className="text-amber-400">{g.streak}</span>
+            </span>
+            <span className="text-lg">{'❤️'.repeat(g.lives)}</span>
           </div>
 
           <div className="h-2 overflow-hidden rounded-full bg-green-900/30">
@@ -186,46 +167,12 @@ export default function Survival({ locale }: Props) {
           </div>
 
           <div className="rounded-lg bg-black px-6 py-8 text-center">
-            <p className="font-mono text-3xl font-bold text-green-400" data-current-word={currentWord}>
-              {currentWord.split('').map((char, i) => {
-                let cls = 'text-green-400'
-                if (i < input.length) {
-                  cls = input[i] === char ? 'text-green-400' : 'text-red-400'
-                }
-                return <span key={i} className={cls}>{char}</span>
-              })}
-            </p>
+            <CurrentWord word={g.word} input={g.input} className="text-3xl" />
           </div>
 
-          <input
-            ref={inputRef}
-            aria-label={tr ? 'Kelimeyi yazın' : 'Type the word'}
-            type="text"
-            value={input}
-            onChange={handleInput}
-            className="w-full rounded-lg border border-green-900/30 bg-black px-4 py-2 text-center font-mono text-lg text-green-400 outline-none focus:border-green-500"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-          />
+          <WordInput tr={tr} ref={inputRef} value={g.input} onChange={handleInput} className="text-center text-lg" />
         </div>
       )}
-
-      {state === 'done' && (
-        <div className="mt-4 space-y-4 text-center">
-          <div className="rounded-lg bg-green-500/10 p-6">
-            <p className="text-4xl font-bold text-green-400">{score}</p>
-            <p className="text-sm text-green-700">{tr ? 'kelime' : 'words'}</p>
-          </div>
-          <button
-            onClick={startGame}
-            className="rounded-lg bg-green-600 px-6 py-2 text-sm font-medium text-black transition hover:bg-green-500"
-          >
-            {tr ? 'Tekrar Oyna' : 'Play Again'}
-          </button>
-        </div>
-      )}
-    </div>
+    </WordGame>
   )
 }

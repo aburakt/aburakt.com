@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isControl, isEditable, isTabbedControl } from "./focus";
+import { otherLocalePath } from "./localePath";
 
 type VimMode = "normal" | "insert";
 
@@ -6,28 +8,26 @@ interface Props {
   locale: string;
 }
 
-function isEditable(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  return (
-    el.tagName === "INPUT" ||
-    el.tagName === "TEXTAREA" ||
-    el.tagName === "SELECT" ||
-    el.isContentEditable ||
-    el.closest('.cm-editor, [data-vim-insert], [role="dialog"]') !== null
-  );
+const GITHUB = "https://github.com/aburakt";
+const LEADER_MS = 5000;
+const SEQUENCE_MS = 1000;
+
+/** Page sections in order, without the sticky header (it is a data-section too) */
+function getSections(): HTMLElement[] {
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-section]:not([data-section="header"])'));
+  const main = document.querySelector("main");
+  // a page that marks no section is one section, otherwise the footer would be the only target
+  return main && !main.querySelector("[data-section]") ? [main, ...sections] : sections;
 }
 
-/** Same page in the other language: /lab/vim <-> /en/lab/vim */
-function otherLocalePath(locale: string): string {
-  const path = window.location.pathname;
-  if (locale === "en") return path.replace(/^\/en(\/|$)/, "/") || "/";
-  return path === "/" ? "/en/" : `/en${path}`;
+function scrollBelowHeader(el: HTMLElement) {
+  const header = document.querySelector("header")?.offsetHeight ?? 0;
+  window.scrollBy({ top: el.getBoundingClientRect().top - header, behavior: "smooth" });
 }
 
 export default function VimNavigation({ locale }: Props) {
   const [mode, setMode] = useState<VimMode>("normal");
   const [enabled, setEnabled] = useState(true);
-  const [showIndicator, setShowIndicator] = useState(true);
   // counter, not a flag: several games can be running on the same page
   const suspended = useRef(0);
   const keyBuffer = useRef("");
@@ -37,17 +37,21 @@ export default function VimNavigation({ locale }: Props) {
 
   // Load preferences
   useEffect(() => {
-    const pref = localStorage.getItem("vim-nav-enabled");
-    if (pref === "false") {
-      setEnabled(false);
-      setShowIndicator(false);
-    }
+    if (localStorage.getItem("vim-nav-enabled") === "false") setEnabled(false);
+  }, []);
+
+  const closeLeader = useCallback(() => {
+    if (!leaderActive.current) return;
+    leaderActive.current = false;
+    clearTimeout(leaderTimeout.current);
+    document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
   }, []);
 
   // Allow interactive components to suspend/resume vim navigation
   useEffect(() => {
     const onSuspend = () => {
       suspended.current += 1;
+      closeLeader();
       setMode("insert");
     };
     const onResume = () => {
@@ -56,11 +60,13 @@ export default function VimNavigation({ locale }: Props) {
     };
     document.addEventListener("vim:suspend", onSuspend);
     document.addEventListener("vim:resume", onResume);
+    document.addEventListener("pointerdown", closeLeader);
     return () => {
       document.removeEventListener("vim:suspend", onSuspend);
       document.removeEventListener("vim:resume", onResume);
+      document.removeEventListener("pointerdown", closeLeader);
     };
-  }, []);
+  }, [closeLeader]);
 
   // Track focus for insert mode
   useEffect(() => {
@@ -83,177 +89,104 @@ export default function VimNavigation({ locale }: Props) {
     };
   }, []);
 
-  const getSections = useCallback(() => {
-    return Array.from(document.querySelectorAll("[data-section]")) as HTMLElement[];
-  }, []);
-
   const handleKey = useCallback(
     (e: KeyboardEvent) => {
       if (!enabled || suspended.current) return;
-      if (mode === "insert") return;
-      // decide from the key's own target too: focus events can arrive after the
-      // first key (an editor focused on mount), and a game's editor owns its keys
+      // decide from the real focus, not from `mode`: focus events can arrive after the
+      // first key, or not at all when the focused element is removed from the page
       if (e.defaultPrevented || isEditable(e.target) || isEditable(document.activeElement)) return;
-
-      // Don't interfere with modifier keys
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      setMode("normal");
 
       const key = e.key;
-
-      // Space-leader system
-      if (key === " ") {
-        e.preventDefault();
-        if (leaderActive.current) {
-          // Space Space = open command palette
-          document.dispatchEvent(new CustomEvent("vim:search"));
-          document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
-          leaderActive.current = false;
-          clearTimeout(leaderTimeout.current);
-          return;
-        }
-        leaderActive.current = true;
-        document.dispatchEvent(new CustomEvent("vim:leader"));
-        leaderTimeout.current = setTimeout(() => {
-          leaderActive.current = false;
-          document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
-        }, 800);
+      if (key === "Escape") {
+        keyBuffer.current = "";
+        closeLeader();
         return;
       }
+      // Shift, arrows, Enter...: not ours, and Shift must not break a sequence (Space ?)
+      if (key.length > 1) return;
+
+      const go = (path: string) => {
+        window.location.href = `${locale === "en" ? "/en" : ""}${path}`;
+      };
+      const open = (name: string) => document.dispatchEvent(new CustomEvent(name));
+      const github = () => window.open(GITHUB, "_blank");
+      const switchLanguage = () => {
+        window.location.href = otherLocalePath(locale);
+      };
 
       if (leaderActive.current) {
         e.preventDefault();
-        leaderActive.current = false;
-        clearTimeout(leaderTimeout.current);
-        document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
-
-        const prefix = locale === "en" ? "/en" : "";
+        closeLeader();
         const leaderMap: Record<string, () => void> = {
-          v: () => {
-            window.location.href = `${prefix}/lab/vim`;
-          },
-          t: () => {
-            window.location.href = `${prefix}/lab/typing`;
-          },
-          s: () => {
-            document.dispatchEvent(new CustomEvent("vim:search"));
-          },
-          g: () => {
-            window.open("https://github.com/aburakt", "_blank");
-          },
-          l: () => {
-            window.location.href = otherLocalePath(locale);
-          },
-          "?": () => {
-            document.dispatchEvent(new CustomEvent("vim:cheatsheet"));
-          },
+          " ": () => open("vim:search"),
+          v: () => go("/lab/vim"),
+          t: () => go("/lab/typing"),
+          s: () => open("vim:search"),
+          g: github,
+          l: switchLanguage,
+          "?": () => open("vim:cheatsheet"),
         };
-
-        const action = leaderMap[key];
-        if (action) action();
+        leaderMap[key]?.();
         return;
       }
 
-      // Handle search modal trigger
-      if (key === "/") {
+      if (key === " ") {
+        const focused = document.activeElement;
+        if (isTabbedControl(focused)) return;
         e.preventDefault();
-        document.dispatchEvent(new CustomEvent("vim:search"));
+        // a clicked button would still be pressed when Space is released
+        if (isControl(focused)) (focused as HTMLElement).blur();
+        leaderActive.current = true;
+        open("vim:leader");
+        leaderTimeout.current = setTimeout(closeLeader, LEADER_MS);
         return;
       }
 
-      if (key === ":") {
-        e.preventDefault();
-        document.dispatchEvent(new CustomEvent("vim:search"));
-        return;
-      }
+      const scroll = (direction: 1 | -1) => {
+        // a held key restarts the smooth scroll on every repeat and barely moves
+        if (e.repeat) window.scrollBy({ top: 60 * direction, behavior: "instant" });
+        else window.scrollBy({ top: 100 * direction, behavior: "smooth" });
+      };
+      const keyMap: Partial<Record<string, () => void>> = {
+        "/": () => open("vim:search"),
+        ":": () => open("vim:search"),
+        "?": () => open("vim:cheatsheet"),
+        j: () => scroll(1),
+        k: () => scroll(-1),
+        G: () => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }),
+        H: () => {
+          const header = document.querySelector("header")?.offsetHeight ?? 0;
+          const first = getSections().find((s) => s.getBoundingClientRect().bottom > header + 40);
+          if (first) scrollBelowHeader(first);
+        },
+        M: () => {
+          const sections = getSections();
+          sections[Math.floor(sections.length / 2)]?.scrollIntoView({ behavior: "smooth", block: "center" });
+        },
+        L: () => getSections().at(-1)?.scrollIntoView({ behavior: "smooth", block: "end" }),
+      };
+      const sequences: Partial<Record<string, () => void>> = {
+        gg: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+        gi: github,
+        gc: () => go("/cv"),
+        gp: () => go("/lab"),
+        gl: switchLanguage,
+      };
 
-      // Handle cheatsheet trigger
-      if (key === "?") {
-        e.preventDefault();
-        document.dispatchEvent(new CustomEvent("vim:cheatsheet"));
-        return;
-      }
-
-      // Single-key actions
-      if (key === "j") {
-        e.preventDefault();
-        window.scrollBy({ top: 100, behavior: "smooth" });
-        return;
-      }
-      if (key === "k") {
-        e.preventDefault();
-        window.scrollBy({ top: -100, behavior: "smooth" });
-        return;
-      }
-      if (key === "G") {
-        e.preventDefault();
-        window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
-        return;
-      }
-      if (key === "H") {
-        e.preventDefault();
-        const sections = getSections();
-        const first = sections.find((s) => s.getBoundingClientRect().top >= 0);
-        first?.scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-      if (key === "M") {
-        e.preventDefault();
-        const sections = getSections();
-        const mid = sections[Math.floor(sections.length / 2)];
-        mid?.scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      }
-      if (key === "L") {
-        e.preventDefault();
-        const sections = getSections();
-        const last = sections[sections.length - 1];
-        last?.scrollIntoView({ behavior: "smooth", block: "end" });
-        return;
-      }
-
-      // Multi-key sequences
       clearTimeout(keyTimeout.current);
-      keyBuffer.current += key;
-      keyTimeout.current = setTimeout(() => {
-        keyBuffer.current = "";
-      }, 500);
-
-      const buf = keyBuffer.current;
-
-      if (buf === "gg") {
-        e.preventDefault();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        keyBuffer.current = "";
-        return;
-      }
-      if (buf === "gi") {
-        e.preventDefault();
-        window.open("https://github.com/aburakt", "_blank");
-        keyBuffer.current = "";
-        return;
-      }
-      if (buf === "gc") {
-        e.preventDefault();
-        const cvPath = locale === "en" ? "/en/cv" : "/cv";
-        window.location.href = cvPath;
-        keyBuffer.current = "";
-        return;
-      }
-      if (buf === "gp") {
-        e.preventDefault();
-        const labPath = locale === "en" ? "/en/lab" : "/lab";
-        window.location.href = labPath;
-        keyBuffer.current = "";
-        return;
-      }
-      if (buf === "gl") {
-        e.preventDefault();
-        window.location.href = otherLocalePath(locale);
-        keyBuffer.current = "";
-        return;
-      }
+      const sequence = sequences[keyBuffer.current + key];
+      keyBuffer.current = !sequence && key === "g" ? "g" : "";
+      if (sequence ?? keyMap[key]) e.preventDefault();
+      if (sequence) sequence();
+      else if (keyBuffer.current)
+        keyTimeout.current = setTimeout(() => {
+          keyBuffer.current = "";
+        }, SEQUENCE_MS);
+      else keyMap[key]?.();
     },
-    [enabled, mode, locale, getSections],
+    [enabled, locale, closeLeader],
   );
 
   useEffect(() => {
@@ -264,11 +197,9 @@ export default function VimNavigation({ locale }: Props) {
   function toggleVimNav() {
     const next = !enabled;
     setEnabled(next);
-    setShowIndicator(next);
+    if (!next) closeLeader();
     localStorage.setItem("vim-nav-enabled", String(next));
   }
-
-  if (!showIndicator) return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 no-print">
@@ -276,7 +207,11 @@ export default function VimNavigation({ locale }: Props) {
         type="button"
         onClick={toggleVimNav}
         className="rounded bg-green-950/30 px-2 py-1 font-mono text-xs text-green-400 shadow-lg backdrop-blur transition hover:bg-green-900/30 dark:bg-green-950/30 dark:text-green-400"
-        title={enabled ? "Disable vim navigation" : "Enable vim navigation"}
+        title={
+          locale === "en"
+            ? `${enabled ? "Disable" : "Enable"} vim navigation`
+            : `Vim gezinmeyi ${enabled ? "kapat" : "aç"}`
+        }
       >
         {enabled ? (mode === "normal" ? "-- NORMAL --" : "-- INSERT --") : "-- OFF --"}
       </button>

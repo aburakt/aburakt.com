@@ -132,7 +132,7 @@ export default function StatsOverview({ locale }: Props) {
       )}
 
       <a
-        href={`/${locale}/lab/stats`}
+        href={locale === 'en' ? '/en/lab/stats' : '/lab/stats'}
         className="inline-block text-xs text-green-700 transition-colors hover:text-green-400"
       >
         {tr ? 'detaylı istatistikler \u2192' : 'view detailed stats \u2192'}

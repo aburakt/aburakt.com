@@ -1,6 +1,6 @@
 # Özellikler
 
-Son güncelleme: 2026-12-04. Kaynak `verify/checks.json`; verify komutu (`scripts/verify.mjs`) her satırı build çıktısında, `BASE_URL` verilirse o adreste ölçer. Ölçülen yer `apps/web/dist` (`bun run build`). Yeni özellik eklenince satır önce `checks.json`'a, sonra buraya yazılır.
+Son güncelleme: 2026-12-28. Kaynak `verify/checks.json`; verify komutu (`scripts/verify.mjs`) her satırı build çıktısında, `BASE_URL` verilirse o adreste ölçer. Ölçülen yer `apps/web/dist` (`bun run build`). Yeni özellik eklenince satır önce `checks.json`'a, sonra buraya yazılır.
 
 | özellik | nasıl ulaşılır | çalışıyor demek |
 |---|---|---|
@@ -37,6 +37,19 @@ Son güncelleme: 2026-12-04. Kaynak `verify/checks.json`; verify komutu (`script
 | Robots | `GET /robots.txt` | 200; içerir `Sitemap:` |
 | Güvenlik başlıkları | `GET /_headers` | 200; yalnız build çıktısında |
 | Yönlendirmeler | `GET /_redirects` | 200; yalnız build çıktısında |
+
+## Klavye akışları
+
+Kaynak `verify/keys.mjs`: build çıktısını gerçek Chrome'da açıp tuşlara basar. `bun run verify` sayfa kontrollerinden sonra kendisi çalıştırır (`BASE_URL` verilmişse çalıştırmaz). Tek başına: `node verify/keys.mjs [adında geçen]`; Chrome başka yerdeyse `CHROME_PATH`. Yeni kısayol, oyun ya da yazma ekranı eklenince akışı buraya ve dosyaya yazılır.
+
+| alan | çalışıyor demek |
+|---|---|
+| Gezinme | `j k gg G H M L`, `g` ve Space dizileri doğru yere gider; basılı tuş akar; kapatılan gezinme rozetten geri açılır; fareyle tıklanan düğme Space tuşunu yutmaz; 404'te dil değiştirmek diğer ana sayfaya gider |
+| Komut paleti, yardım | `/`, `:` ve `?` açar, yazılan harf kaybolmaz, ok ve Enter seçer, Esc kapatır; açıkken arkadaki sayfa tuş almaz, Tab dışarı çıkmaz; kapanınca sayfa yerinden oynamaz |
+| Yazma testi, dersler, hız yarışı | hızlı yazım eksiksiz sayılır, boş yere tıklamak yazmayı kesmez, Türkçe harfler işler, Esc bırakır, sonuçtan Enter ile yeniden başlar; oyun sırasında açılan palet oyunu bitirmez, oyun da paletin klavyesini almaz; %90 altı doğruluk en iyi skor olmaz |
+| Kelime oyunları | her oyun klavyeyle başlar, oynanır, biter, yeniden başlar; süre bitince basılan tuşlar siteye sızmaz |
+| Vim alıştırmaları | 20 görevin hepsi klavyeyle çözülür; `:n`, `:prev`, `:q` çalışır |
+| Vim oyunları | beş oyunun bütün turları oynanır, `:q` bırakır, Enter tekrar başlatır; eski sonuç paneline tıklamak süren oyunu bozmaz; başlayınca görev ve editör ekranda kalır |
 
 ## Verify dışındakiler
 

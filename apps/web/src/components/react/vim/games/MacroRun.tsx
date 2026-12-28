@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { saveVimStat } from "../../useAuth";
-import { GameFrame, ResultList, StartButton, secs } from "./GameFrame";
+import { GameFrame, ResultList, RoundBar, StartButton, secs } from "./GameFrame";
 import { gameTheme, useVimRounds } from "./useVimRounds";
 
 interface Props {
@@ -69,15 +69,8 @@ export default function MacroRun({ locale }: Props) {
       {game.phase === "idle" && <StartButton tr={tr} rounds={TOTAL} onClick={game.start} />}
 
       {game.phase === "playing" && (
-        <div className="mt-4 space-y-4">
-          <div className="flex items-center justify-between text-xs text-green-700">
-            <span>
-              {tr ? "Tur" : "Round"} {game.round + 1}/{TOTAL}
-            </span>
-            <span>
-              {tr ? "Tuş sayısı" : "Keystrokes"}: {game.keys}
-            </span>
-          </div>
+        <div className="mt-4 scroll-mt-20 space-y-4">
+          <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           {ch && (
             <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3">
               <p className="mb-1 text-xs text-green-700">{tr ? "Hedef" : "Goal"}:</p>
@@ -87,7 +80,10 @@ export default function MacroRun({ locale }: Props) {
           <div ref={game.editorRef} className="overflow-hidden rounded-lg border border-green-900/30" />
           <button
             type="button"
-            onClick={() => setShowHint((v) => !v)}
+            onClick={() => {
+              setShowHint((v) => !v);
+              game.viewRef.current?.focus();
+            }}
             className="text-xs text-green-700 hover:text-green-600"
           >
             {showHint ? (tr ? "İpucunu gizle" : "Hide hint") : tr ? "İpucu göster" : "Show hint"}

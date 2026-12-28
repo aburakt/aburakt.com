@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { saveTypingStat } from '../../useAuth'
-import { useVimSuspend } from '../../useVimSuspend'
+import { wpmOf } from '../typedChar'
+import { type Phase, WordGame, WordInput } from './WordGame'
 
 interface Props {
   locale: string
@@ -33,221 +34,172 @@ const trWords = [
   'başla', 'bitir', 'kaydet', 'temiz', 'hızlı', 'kolay', 'doğru',
 ]
 
+const MAX_MISSED = 5
+
+const newGame = () => ({
+  words: [] as FallingWord[],
+  input: '',
+  score: 0,
+  missed: 0,
+  combo: 0,
+  maxCombo: 0,
+  chars: 0,
+  nextId: 0,
+  startedAt: Date.now(),
+  spawnedAt: Date.now(),
+  frameAt: Date.now(),
+})
+
 export default function WordRain({ locale }: Props) {
   const tr = locale === 'tr'
   const pool = tr ? trWords : enWords
 
-  const [state, setState] = useState<'idle' | 'playing' | 'done'>('idle')
-  useVimSuspend(state === 'playing')
-  const [words, setWords] = useState<FallingWord[]>([])
-  const [input, setInput] = useState('')
-  const [score, setScore] = useState(0)
-  const [missed, setMissed] = useState(0)
-  const [combo, setCombo] = useState(0)
-  const [maxCombo, setMaxCombo] = useState(0)
-  const [level, setLevel] = useState(1)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const frameRef = useRef<number | undefined>(undefined)
-  const lastSpawnRef = useRef(0)
-  const lastFrameRef = useRef(0)
-  const idRef = useRef(0)
-  const startTimeRef = useRef(0)
-  const maxMissed = 5
+  const [phase, setPhase] = useState<Phase>('idle')
+  // The game lives in a ref: keys and the frame loop may both change it before React renders
+  const game = useRef(newGame())
+  const [, render] = useReducer((n: number) => n + 1, 0)
 
-  const spawnWord = useCallback(() => {
-    const word = pool[Math.floor(Math.random() * pool.length)]
-    const newWord: FallingWord = {
-      id: idRef.current++,
-      word,
-      x: Math.random() * 80 + 10,
-      y: 0,
-      speed: 0.3 + level * 0.1 + Math.random() * 0.2,
-    }
-    setWords((prev) => [...prev, newWord])
-  }, [pool, level])
-
-  const gameLoop = useCallback(() => {
-    const now = Date.now()
-
-    // Spawn new words
-    const spawnInterval = Math.max(2000 - level * 200, 800)
-    if (now - lastSpawnRef.current > spawnInterval) {
-      spawnWord()
-      lastSpawnRef.current = now
-    }
-
-    // Move words down. Speed is tuned per 60 fps frame; scale by real elapsed
-    // time so the game is not twice as fast on a 120 Hz screen.
-    const frames = Math.min((now - (lastFrameRef.current || now)) / (1000 / 60), 4)
-    lastFrameRef.current = now
-    setWords((prev) => {
-      const updated = prev.map((w) => ({ ...w, y: w.y + w.speed * frames }))
-      const fallen = updated.filter((w) => w.y >= 100)
-      if (fallen.length > 0) {
-        setMissed((m) => {
-          const newMissed = m + fallen.length
-          if (newMissed >= maxMissed) {
-            setState('done')
-          }
-          return newMissed
-        })
-        setCombo(0)
-      }
-      return updated.filter((w) => w.y < 100)
-    })
-
-    frameRef.current = requestAnimationFrame(gameLoop)
-  }, [spawnWord, level])
-
-  useEffect(() => {
-    if (state === 'playing') {
-      lastSpawnRef.current = Date.now()
-      lastFrameRef.current = 0
-      frameRef.current = requestAnimationFrame(gameLoop)
-      return () => {
-        if (frameRef.current) cancelAnimationFrame(frameRef.current)
-      }
-    }
-  }, [state, gameLoop])
-
-  useEffect(() => {
-    // Level up every 10 points
-    setLevel(Math.floor(score / 10) + 1)
-  }, [score])
-
-  function handleInput(e: React.ChangeEvent<HTMLInputElement>) {
-    const val = e.target.value
-    setInput(val)
-
-    // Check if typed word matches any falling word
-    const match = words.find((w) => w.word === val.trim().toLowerCase())
-    if (match) {
-      setWords((prev) => prev.filter((w) => w.id !== match.id))
-      setScore((s) => s + 1)
-      setCombo((c) => {
-        const next = c + 1
-        setMaxCombo((m) => Math.max(m, next))
-        return next
-      })
-      setInput('')
-    }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape') {
-      setState('done')
-    }
-  }
-
-  // Save stat when game ends
-  useEffect(() => {
-    if (state === 'done') {
-      const elapsed = Math.round((Date.now() - startTimeRef.current) / 1000)
-      saveTypingStat({ mode: 'game', wpm: score, accuracy: 100, duration_s: elapsed, layout: 'en' })
-    }
-  }, [state, score])
+  const g = game.current
+  const level = Math.floor(g.score / 10) + 1
 
   function startGame() {
-    setState('playing')
-    setWords([])
-    setInput('')
-    setScore(0)
-    setMissed(0)
-    setCombo(0)
-    setMaxCombo(0)
-    setLevel(1)
-    idRef.current = 0
-    startTimeRef.current = Date.now()
-    setTimeout(() => inputRef.current?.focus(), 50)
+    game.current = newGame()
+    setPhase('playing')
+  }
+
+  function finish() {
+    const { chars, score, missed, startedAt } = game.current
+    setPhase('done')
+    const elapsed = Date.now() - startedAt
+    saveTypingStat({
+      mode: 'game',
+      wpm: wpmOf(chars, elapsed),
+      accuracy: score > 0 ? Math.round((score / (score + missed)) * 100) : 0,
+      duration_s: Math.round(elapsed / 1000),
+      layout: tr ? 'tr' : 'en',
+    })
+  }
+
+  // the frame loop has to call this render's function, not that of the first one
+  const step = useRef(() => {})
+  step.current = () => {
+    const now = Date.now()
+    if (now - g.spawnedAt > Math.max(2000 - level * 200, 800)) {
+      g.spawnedAt = now
+      g.words.push({
+        id: g.nextId++,
+        word: pool[Math.floor(Math.random() * pool.length)],
+        x: Math.random() * 80 + 10,
+        y: 0,
+        speed: 0.3 + level * 0.1 + Math.random() * 0.2,
+      })
+    }
+
+    // Speed is tuned per 60 fps frame; scale by real elapsed time so the game
+    // is not twice as fast on a 120 Hz screen.
+    const frames = Math.min((now - g.frameAt) / (1000 / 60), 4)
+    g.frameAt = now
+    for (const w of g.words) w.y += w.speed * frames
+    const landed = g.words.filter((w) => w.y >= 100).length
+    if (landed > 0) {
+      g.words = g.words.filter((w) => w.y < 100)
+      g.missed = Math.min(g.missed + landed, MAX_MISSED)
+      g.combo = 0
+      if (g.missed === MAX_MISSED) finish()
+    }
+    render()
+  }
+  useEffect(() => {
+    if (phase !== 'playing') return
+    let frame = requestAnimationFrame(function loop() {
+      frame = requestAnimationFrame(loop)
+      step.current()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [phase])
+
+  const lower = (s: string) => s.toLocaleLowerCase(tr ? 'tr' : 'en')
+
+  function handleInput(value: string) {
+    const typed = lower(value.trim())
+    const submitted = value.endsWith(' ')
+    // the one closest to the ground, when the same word falls twice
+    const match = g.words.filter((w) => w.word === typed).sort((a, b) => b.y - a.y)[0]
+    // "al" while "alan" is falling too: wait for the next letter or for Space
+    const ambiguous = g.words.some((w) => w.word !== typed && w.word.startsWith(typed))
+    if (match && (submitted || !ambiguous)) {
+      g.words = g.words.filter((w) => w !== match)
+      g.score++
+      g.chars += match.word.length
+      g.combo++
+      g.maxCombo = Math.max(g.maxCombo, g.combo)
+      g.input = ''
+    } else g.input = submitted ? '' : value
+    render()
   }
 
   return (
-    <div className="rounded-xl border border-green-900/30 bg-green-950/20 p-6">
-      <h2 className="text-lg font-semibold text-green-400">🌧️ Word Rain</h2>
-      <p className="mt-1 text-sm text-green-600">
-        {tr
-          ? 'Düşen kelimeleri yere ulaşmadan önce yazın. 5 kelime kaçırırsanız oyun biter.'
-          : 'Type falling words before they hit the ground. Miss 5 and the game is over.'}
-      </p>
-
-      {state === 'idle' && (
-        <button
-          onClick={startGame}
-          className="mt-4 rounded-lg bg-green-600 px-6 py-2 text-sm font-medium text-black transition hover:bg-green-500"
-        >
-          {tr ? 'Başla' : 'Start'}
-        </button>
-      )}
-
-      {state === 'playing' && (
+    <WordGame
+      tr={tr}
+      title="🌧️ Word Rain"
+      description={
+        tr
+          ? 'Düşen kelimeleri yere ulaşmadan önce yazın. 5 kelime kaçırırsanız oyun biter. Boşluk kutuyu temizler.'
+          : 'Type falling words before they hit the ground. Miss 5 and the game is over. Space clears the box.'
+      }
+      phase={phase}
+      onStart={startGame}
+      onQuit={(interrupted) => (interrupted ? setPhase('idle') : finish())}
+      result={
+        <div className="rounded-lg bg-green-500/10 p-4">
+          <p className="text-lg font-semibold text-green-400">
+            {tr ? 'Skor' : 'Score'}: {g.score}
+          </p>
+          <p className="mt-1 text-sm text-green-700">
+            {tr ? 'En yüksek kombo' : 'Max combo'}: {g.maxCombo} · {tr ? 'Seviye' : 'Level'}: {level}
+          </p>
+        </div>
+      }
+    >
+      {(inputRef) => (
         <div className="mt-4 space-y-2">
           <div className="flex items-center justify-between text-xs text-green-700">
-            <span>{tr ? 'Skor' : 'Score'}: <span className="text-green-400">{score}</span></span>
-            <span>{tr ? 'Kombo' : 'Combo'}: <span className="text-amber-400">{combo}</span></span>
-            <span>{tr ? 'Seviye' : 'Level'}: {level}</span>
-            <span className="text-red-400">{'❤'.repeat(maxMissed - missed)}{'🖤'.repeat(missed)}</span>
+            <span>
+              {tr ? 'Skor' : 'Score'}: <span className="text-green-400">{g.score}</span>
+            </span>
+            <span>
+              {tr ? 'Kombo' : 'Combo'}: <span className="text-amber-400">{g.combo}</span>
+            </span>
+            <span>
+              {tr ? 'Seviye' : 'Level'}: {level}
+            </span>
+            <span className="text-red-400">
+              {'❤'.repeat(MAX_MISSED - g.missed)}
+              {'🖤'.repeat(g.missed)}
+            </span>
           </div>
 
           <div className="relative h-64 overflow-hidden rounded-lg border border-green-900/30 bg-black">
-            {words.map((w) => (
-              <div
-                key={w.id}
-                data-word={w.word}
-                className="absolute font-mono text-sm font-medium text-green-400 transition-none"
-                style={{
-                  left: `${w.x}%`,
-                  top: `${w.y}%`,
-                  transform: 'translateX(-50%)',
-                }}
-              >
-                {w.word.split('').map((char, i) => {
-                  const isTyped = input.length > 0 && w.word.startsWith(input.toLowerCase()) && i < input.length
-                  return (
-                    <span key={i} className={isTyped ? 'text-green-300' : ''}>
-                      {char}
-                    </span>
-                  )
-                })}
-              </div>
-            ))}
+            {g.words.map((w) => {
+              const typed = g.input && w.word.startsWith(lower(g.input)) ? g.input.length : 0
+              return (
+                <div
+                  key={w.id}
+                  data-word={w.word}
+                  className="absolute font-mono text-sm font-medium text-green-600 transition-none"
+                  style={{ left: `${w.x}%`, top: `${w.y}%`, transform: 'translateX(-50%)' }}
+                >
+                  <span className="text-green-300">{w.word.slice(0, typed)}</span>
+                  {w.word.slice(typed)}
+                </div>
+              )
+            })}
             <div className="absolute bottom-0 left-0 right-0 h-px bg-red-500/50" />
           </div>
 
-          <input
-            ref={inputRef}
-            aria-label={tr ? 'Kelimeyi yazın' : 'Type the word'}
-            type="text"
-            value={input}
-            onChange={handleInput}
-            onKeyDown={handleKeyDown}
-            className="w-full rounded-lg border border-green-900/30 bg-black px-4 py-2 font-mono text-green-400 outline-none focus:border-green-500"
-            placeholder={tr ? 'Kelimeyi yazın...' : 'Type the word...'}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-          />
+          <WordInput tr={tr} ref={inputRef} value={g.input} onChange={handleInput} />
         </div>
       )}
-
-      {state === 'done' && (
-        <div className="mt-4 space-y-4 text-center">
-          <div className="rounded-lg bg-green-500/10 p-4">
-            <p className="text-lg font-semibold text-green-400">
-              {tr ? 'Skor' : 'Score'}: {score}
-            </p>
-            <p className="mt-1 text-sm text-green-700">
-              {tr ? 'En yüksek kombo' : 'Max combo'}: {maxCombo} · {tr ? 'Seviye' : 'Level'}: {level}
-            </p>
-          </div>
-          <button
-            onClick={startGame}
-            className="rounded-lg bg-green-600 px-6 py-2 text-sm font-medium text-black transition hover:bg-green-500"
-          >
-            {tr ? 'Tekrar Oyna' : 'Play Again'}
-          </button>
-        </div>
-      )}
-    </div>
+    </WordGame>
   )
 }

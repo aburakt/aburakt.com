@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { saveVimStat } from "../../useAuth";
-import { GameFrame, ResultList, StartButton, secs } from "./GameFrame";
+import { GameFrame, ResultList, RoundBar, StartButton, secs } from "./GameFrame";
 import { gameTheme, shuffle, useVimRounds } from "./useVimRounds";
 
 interface Props {
@@ -70,15 +70,8 @@ export default function CIGame({ locale }: Props) {
       {game.phase === "idle" && <StartButton tr={tr} rounds={TOTAL} onClick={start} />}
 
       {game.phase === "playing" && (
-        <div className="mt-4 space-y-4">
-          <div className="flex items-center justify-between text-xs text-green-700">
-            <span>
-              {tr ? "Tur" : "Round"} {game.round + 1}/{TOTAL}
-            </span>
-            <span>
-              {tr ? "Tuş sayısı" : "Keystrokes"}: {game.keys}
-            </span>
-          </div>
+        <div className="mt-4 scroll-mt-20 space-y-4">
+          <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           {ch && (
             <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3">
               <p className="text-sm text-green-400">

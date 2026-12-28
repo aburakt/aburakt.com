@@ -2,7 +2,9 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useVimSuspend } from "../../useVimSuspend";
+import { focusAfterDialog } from "../../focus";
+import { useGameSession } from "../../useGameSession";
+import { clearVimState, setVimCommands } from "../vimCommands";
 
 export type Phase = "idle" | "playing" | "done";
 
@@ -23,7 +25,7 @@ export interface RoundSpec<I> {
   info: I;
 }
 
-const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
 export function gameTheme(height: string, fontSize = "14px", gutters = false) {
@@ -64,9 +66,21 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
   const [results, setResults] = useState<RoundResult[]>([]);
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+
+  const reset = useCallback(() => {
+    setPhase("idle");
+    setResults([]);
+    setRound(0);
+  }, []);
+  // Esc belongs to the editor; :q quits
+  useGameSession({
+    playing: phase === "playing",
+    focus: () => viewRef.current?.focus(),
+    onQuit: reset,
+    quitOnEscape: false,
+  });
   const makeRef = useRef(makeRound);
   makeRef.current = makeRound;
-  useVimSuspend(phase === "playing");
 
   useEffect(() => {
     if (phase !== "playing" || !editorRef.current) return;
@@ -91,6 +105,7 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }, 350);
     };
 
+    clearVimState();
     const view = new EditorView({
       parent: editorRef.current,
       state: EditorState.create({
@@ -108,6 +123,7 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }),
     });
     viewRef.current = view;
+    setVimCommands(view, { quit: reset });
 
     const onKey = (e: KeyboardEvent) => {
       if (solved || MODIFIERS.has(e.key)) return;
@@ -119,8 +135,14 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }
     };
     view.dom.addEventListener("keydown", onKey, true);
-    view.dispatch({ effects: EditorView.scrollIntoView(spec.cursor ?? 0, { y: "center" }) });
-    view.focus();
+    // CodeMirror's own "center" would scroll the page too and push the task under the header
+    view.requestMeasure({
+      read: (v) => v.lineBlockAt(spec.cursor ?? 0),
+      write: (line, v) => {
+        v.scrollDOM.scrollTop = line.top - (v.scrollDOM.clientHeight - line.height) / 2;
+      },
+    });
+    focusAfterDialog(() => view.focus());
 
     return () => {
       clearTimeout(next);
@@ -128,18 +150,17 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       view.destroy();
       viewRef.current = null;
     };
-  }, [phase, round, totalRounds]);
+  }, [phase, round, totalRounds, reset]);
+
+  // the task and the editor stay on screen; `info` renders the task text one step later and adds its height
+  useEffect(() => {
+    if (phase === "playing") editorRef.current?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [phase, round, info]);
 
   const start = useCallback(() => {
     setResults([]);
     setRound(0);
     setPhase("playing");
-  }, []);
-
-  const reset = useCallback(() => {
-    setPhase("idle");
-    setResults([]);
-    setRound(0);
   }, []);
 
   return { phase, round, info, keys, arrows, results, editorRef, viewRef, start, reset };

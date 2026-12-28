@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useResultKeys } from "../../useGameSession";
 
 export const secs = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
@@ -32,6 +33,35 @@ export function StartButton({ tr, rounds, onClick }: { tr: boolean; rounds: numb
   );
 }
 
+/** Round, key count and the way out, shown above the editor while a game runs */
+export function RoundBar({
+  tr,
+  round,
+  total,
+  keys,
+  onQuit,
+}: {
+  tr: boolean;
+  round: number;
+  total: number;
+  keys: number;
+  onQuit: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between text-xs text-green-700">
+      <span>
+        {tr ? "Tur" : "Round"} {round + 1}/{total}
+      </span>
+      <span>
+        {tr ? "Tuş sayısı" : "Keystrokes"}: {keys}
+      </span>
+      <button type="button" onClick={onQuit} className="hover:text-green-400">
+        {tr ? "Bırak" : "Quit"} <kbd className="font-mono">:q</kbd>
+      </button>
+    </div>
+  );
+}
+
 export function ResultList({
   tr,
   headline,
@@ -43,8 +73,9 @@ export function ResultList({
   rows: ReactNode[];
   onAgain: () => void;
 }) {
+  const ref = useResultKeys(true, onAgain);
   return (
-    <div className="mt-4 space-y-4">
+    <div ref={ref} tabIndex={-1} className="mt-4 space-y-4 outline-none">
       <div className="rounded-lg bg-green-500/10 p-4 text-center">
         <p className="text-lg font-semibold text-green-400" data-game-result>
           {headline}
@@ -67,6 +98,7 @@ export function ResultList({
       >
         {tr ? "Tekrar Oyna" : "Play Again"}
       </button>
+      <p className="text-xs text-green-700">Enter: {tr ? "tekrar oyna" : "play again"}</p>
     </div>
   );
 }
