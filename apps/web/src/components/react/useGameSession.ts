@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react'
+import { focusAfterDialog, inDialog, isControl, isEditable, isTabbedControl } from './focus'
 import { useVimSuspend } from './useVimSuspend'
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Fn', 'Dead'])
+
+/** games being played on this page (0 or 1) */
+let playingCount = 0
+/** the result screen that owns Enter: the newest one, or the one clicked last */
+let currentResult: HTMLElement | null = null
 
 interface Session {
   playing: boolean
@@ -27,20 +33,25 @@ export function useGameSession({ playing, focus, onQuit, quitOnEscape = true }: 
     if (!playing) return
     const self = {}
     document.dispatchEvent(new CustomEvent('game:start', { detail: self }))
+    playingCount += 1
+    // leaving this game must not hand Enter to the result of an earlier one
+    currentResult = null
     latest.current.focus()
 
     function onOtherGame(e: Event) {
       if ((e as CustomEvent).detail !== self) latest.current.onQuit(true)
     }
     function onKey(e: KeyboardEvent) {
+      // the command palette can be opened from the header during a game; its keys are its own
+      if (inDialog(e.target)) return
       if (quitOnEscape && e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
         latest.current.onQuit(false)
         return
       }
-      // <main tabindex="-1"> takes the focus when the page around the game is clicked
-      const lost = e.target instanceof Element && e.target.matches('html, body, main')
+      // a click took the focus away: to <main tabindex="-1">, a button, an older result screen
+      const lost = !isEditable(e.target) && !isTabbedControl(e.target)
       if (!lost || e.metaKey || MODIFIERS.has(e.key) || e.key === 'Tab' || /^F\d+$/.test(e.key)) return
       latest.current.focus()
       const el = document.activeElement
@@ -53,6 +64,7 @@ export function useGameSession({ playing, focus, onQuit, quitOnEscape = true }: 
     document.addEventListener('game:start', onOtherGame)
     document.addEventListener('keydown', onKey, true)
     return () => {
+      playingCount -= 1
       document.removeEventListener('game:start', onOtherGame)
       document.removeEventListener('keydown', onKey, true)
     }
@@ -75,7 +87,13 @@ export function useResultKeys(done: boolean, onEnter: () => void) {
   useEffect(() => {
     if (!done) return
     document.dispatchEvent(new CustomEvent('vim:suspend'))
-    ref.current?.focus({ preventScroll: true })
+    const panel = ref.current
+    const own = () => {
+      currentResult = panel
+    }
+    own()
+    panel?.addEventListener('focusin', own)
+    focusAfterDialog(() => panel?.focus({ preventScroll: true }))
 
     let settled = false
     function settle() {
@@ -89,7 +107,7 @@ export function useResultKeys(done: boolean, onEnter: () => void) {
     const limit = setTimeout(settle, MAX_WAIT_MS)
 
     function onKey(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey) return
+      if (e.ctrlKey || e.metaKey || inDialog(e.target)) return
       if (!settled) {
         if (e.key.length > 1 && e.key !== 'Enter' && e.key !== 'Backspace') return
         e.preventDefault()
@@ -97,7 +115,9 @@ export function useResultKeys(done: boolean, onEnter: () => void) {
         if (e.repeat) return
         clearTimeout(quiet)
         quiet = setTimeout(settle, QUIET_MS)
-      } else if (e.key === 'Enter' && !e.repeat && document.activeElement === ref.current) {
+      } else if (e.key === 'Enter' && !e.repeat && !playingCount && currentResult === panel) {
+        // also after a click on an empty part of the page, but a focused button keeps its Enter
+        if (isEditable(document.activeElement) || isControl(document.activeElement)) return
         e.preventDefault()
         e.stopPropagation()
         latest.current()
@@ -107,6 +127,7 @@ export function useResultKeys(done: boolean, onEnter: () => void) {
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('game:start', settle)
     return () => {
+      panel?.removeEventListener('focusin', own)
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('game:start', settle)
       settle()

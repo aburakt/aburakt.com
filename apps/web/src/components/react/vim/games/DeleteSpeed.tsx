@@ -69,7 +69,7 @@ export default function DeleteSpeed({ locale }: Props) {
       {game.phase === "idle" && <StartButton tr={tr} rounds={TOTAL} onClick={start} />}
 
       {game.phase === "playing" && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 scroll-mt-20 space-y-4">
           <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           <p className="text-xs text-green-700">{tr ? "Satırı tamamen silin." : "Delete the whole line."}</p>
           <div ref={game.editorRef} className="overflow-hidden rounded-lg border border-green-900/30" />

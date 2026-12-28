@@ -69,7 +69,7 @@ export default function MacroRun({ locale }: Props) {
       {game.phase === "idle" && <StartButton tr={tr} rounds={TOTAL} onClick={game.start} />}
 
       {game.phase === "playing" && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 scroll-mt-20 space-y-4">
           <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           {ch && (
             <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3">

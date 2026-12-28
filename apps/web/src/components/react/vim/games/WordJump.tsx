@@ -89,7 +89,7 @@ export default function WordJump({ locale }: Props) {
       {game.phase === "idle" && <StartButton tr={tr} rounds={TOTAL} onClick={game.start} />}
 
       {game.phase === "playing" && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 scroll-mt-20 space-y-4">
           <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           {game.info && (
             <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-400">

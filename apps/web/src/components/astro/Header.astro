@@ -5,8 +5,10 @@ const locale = getLocaleFromUrl(Astro.url)
 const path = Astro.url.pathname
 
 // Build switch-language URL preserving current page
+const isMissing = /^\/404\/?$/.test(path)
 const basePath = locale === 'en' ? path.replace(/^\/en(\/|$)/, '/') : path
-const switchLocalePath = locale === 'en' ? (basePath || '/') : `/en${basePath === '/' ? '/' : basePath}`
+// the 404 page has no translation: switch to the other home page
+const switchLocalePath = isMissing ? '/en/' : locale === 'en' ? (basePath || '/') : `/en${basePath === '/' ? '/' : basePath}`
 
 // Detect zone from URL
 const currentZone = path.includes('/lab/vim') ? 'vim'

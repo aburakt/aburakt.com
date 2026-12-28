@@ -25,7 +25,7 @@ export interface TypingStats {
 /** One text to type. Mount it again (with a new `key`) for the next text. */
 export default function TypingEngine({ text, layout, onComplete, onQuit }: Props) {
   const tr = layout === 'tr'
-  const { view, press } = useTypedText()
+  const { run: current, view, press } = useTypedText()
   const [stats, setStats] = useState<TypingStats | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   useGameSession({ playing: !stats, focus: () => containerRef.current?.focus(), onQuit })
@@ -36,6 +36,8 @@ export default function TypingEngine({ text, layout, onComplete, onQuit }: Props
   const elapsed = startedAt ? Date.now() - startedAt : 0
 
   function handleKeyDown(e: KeyboardEvent) {
+    // a finished text stays as it is, even when its box is clicked and typed into
+    if (current.current.typed.length >= text.length) return
     const run = press(e, text)
     if (!run || run.typed.length < text.length) return
     const ms = Date.now() - run.startedAt
@@ -56,7 +58,7 @@ export default function TypingEngine({ text, layout, onComplete, onQuit }: Props
       role="application"
       aria-label={tr ? 'Yazma alanı' : 'Typing area'}
       onKeyDown={handleKeyDown}
-      data-vim-insert
+      data-vim-insert={stats ? undefined : true}
       className="outline-none"
     >
       {startedAt > 0 && !stats && (

@@ -77,18 +77,36 @@ test("nav: yanlış tuştan hemen sonra gelen gg çalışır", "/", async (page)
   await until(async () => (await scrollY(page)) === 0, "xgg sonrası başa gitmedi");
 });
 test("nav: H, M, L bölümlere gider", "/", async (page) => {
+  /** Kaydırma durunca bölümlerin ekrandaki yeri. */
+  const settle = async (key) => {
+    const before = await scrollY(page);
+    await page.keyboard.press(key);
+    await until(async () => (await scrollY(page)) !== before, `${key} hiçbir şey yapmadı`);
+    await sleep(700);
+    return page.evaluate(() => ({
+      head: document.querySelector("header").getBoundingClientRect().bottom,
+      height: innerHeight,
+      boxes: [...document.querySelectorAll('[data-section]:not([data-section="header"])')].map((s) => {
+        const r = s.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, middle: (r.top + r.bottom) / 2 };
+      }),
+    }));
+  };
   await page.evaluate(() => window.scrollTo(0, 300));
-  const before = await scrollY(page);
-  await page.keyboard.press("H");
-  await until(async () => (await scrollY(page)) !== before, "H hiçbir şey yapmadı");
-  await sleep(700);
-  const covered = await page.evaluate(() => {
-    const head = document.querySelector("header").getBoundingClientRect().bottom;
-    const tops = [...document.querySelectorAll('[data-section]:not([data-section="header"])')].map((s) => s.getBoundingClientRect().top);
-    return !tops.some((t) => Math.abs(t - head) < 40 || (t >= 0 && t < 160));
-  });
-  assert(!covered, "H bölümün başını görünür yere getirmedi");
+  const h = await settle("H");
+  assert(h.boxes.some((b) => Math.abs(b.top - h.head) < 40), "H bölümün başını görünür yere getirmedi");
+  const m = await settle("M");
+  assert(Math.abs(m.boxes[Math.floor(m.boxes.length / 2)].middle - m.height / 2) < 60, "M orta bölümü ortalamadı");
+  const l = await settle("L");
+  assert(l.boxes.at(-1).bottom <= l.height + 5, "L son bölümü göstermedi");
 });
+for (const url of ["/portfolio", "/en/portfolio", "/portfolio/redline"])
+  test(`nav: H sayfa altına atlamaz (${url})`, url, async (page) => {
+    await page.keyboard.press("H");
+    await sleep(900);
+    const at = await scrollY(page);
+    assert(at < 600, `H sayfanın başındayken ${at}px aşağı indi`);
+  });
 for (const [keys, want] of [["gp", "/lab"], ["gc", "/cv"], ["gl", "/en/about"], [" v", "/lab/vim"], [" t", "/lab/typing"], [" l", "/en/about"]])
   test(`nav: "${keys}" doğru sayfaya gider`, "/about", async (page) => {
     await page.keyboard.type(keys, { delay: 60 });
@@ -115,6 +133,69 @@ test("nav: odaktaki düğme Space ile çalışır", "/lab/typing/speed", async (
   await page.getByRole("button", { name: "Başla" }).focus();
   await page.keyboard.press("Space");
   await until(async () => (await page.locator("[data-vim-insert]").count()) > 0, "Space düğmeyi çalıştırmadı");
+});
+test("nav: fareyle tıklanan düğmeden sonra Space menüyü açar", "/", async (page) => {
+  await badge(page).click();
+  await badge(page).click();
+  await page.keyboard.press("j");
+  await until(async () => (await scrollY(page)) > 50, "tıklayınca j öldü");
+  await page.keyboard.press("Space");
+  await sleep(100);
+  eq((await badge(page).textContent())?.trim(), "-- NORMAL --", "Space rozete yeniden bastı, rozet");
+  await page.keyboard.press("v");
+  await until(async () => pathOf(page) === "/lab/vim", "Space v çalışmadı");
+});
+const leaderMenu = (page) => page.getByText("SPACE LEADER").locator("xpath=../..").evaluate((el) => el.style.opacity === "1");
+const searchButton = (page) => page.locator('header button[aria-label="Search"]');
+test("nav: paletten dönünce tıklanan düğme Space tuşunu yutmaz", "/", async (page) => {
+  await searchButton(page).click();
+  await until(() => palette(page).isVisible(), "palet açılmadı");
+  await sleep(100);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await until(async () => !(await palette(page).isVisible()), "Esc kapatmadı");
+  await page.keyboard.press("Space");
+  await until(() => leaderMenu(page), "Space menüyü değil düğmeyi çalıştırdı");
+});
+test("nav: paletin dışına tıklayıp dönünce Tab ile seçilen düğme Space ile çalışır", "/lab/typing/speed", async (page) => {
+  await page.getByRole("button", { name: "Başla" }).focus();
+  await page.keyboard.press("/");
+  await until(() => palette(page).isVisible(), "palet açılmadı");
+  await sleep(100);
+  await page.mouse.click(20, 500);
+  await until(async () => !(await palette(page).isVisible()), "dışına tıklamak kapatmadı");
+  await page.keyboard.press("Space");
+  await until(async () => (await page.locator("[data-vim-insert]").count()) > 0, "Space yarışı başlatmadı");
+});
+test("nav: Tab ile gelinen rozet Space ile çalışır", "/", async (page) => {
+  await page.mouse.click(5, 300);
+  for (let i = 0; i < 80 && !(await badge(page).evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await until(async () => (await badge(page).textContent())?.trim() === "-- OFF --", "Space düğmeyi çalıştırmadı");
+});
+test("nav: açık Space menüsü oyun başlayınca kapanır", "/lab/typing/speed", async (page) => {
+  await page.getByRole("button", { name: "Başla" }).evaluate((b) => b.focus());
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Space");
+  await until(() => leaderMenu(page), "menü açılmadı");
+  await page.getByRole("button", { name: "Başla" }).focus();
+  await page.keyboard.press("Enter");
+  await until(async () => (await page.locator("[data-vim-insert]").count()) > 0, "yarış başlamadı");
+  await until(async () => !(await leaderMenu(page)), "menü yarışın üstünde kaldı", 700);
+});
+for (const how of ["palet", "gl"])
+  test(`404: dil değiştirme olmayan sayfaya gitmez (${how})`, "/yok-boyle-sayfa", async (page) => {
+    if (how === "gl") await page.keyboard.type("gl", { delay: 50 });
+    else {
+      await page.keyboard.press("/");
+      await sleep(200);
+      await page.keyboard.type("Dil Değiştir");
+      await page.keyboard.press("Enter");
+    }
+    await until(async () => pathOf(page) === "/en", `İngilizce ana sayfa açılmadı: ${pathOf(page)}`);
+  });
+test("404: üstteki dil bağlantısı ana sayfaya gider", "/yok-boyle-sayfa", async (page) => {
+  eq(await page.locator('header a[title^="gl"]').getAttribute("href"), "/en/", "bağlantı");
 });
 test("nav: rozetle kapatılan gezinme rozetle açılır", "/", async (page) => {
   await badge(page).click();
@@ -148,6 +229,27 @@ test("palet: Esc kapatır, gezinme sürer", "/", async (page) => {
   await page.keyboard.press("j");
   await until(async () => (await scrollY(page)) > 50, "palet kapanınca j öldü");
   eq((await badge(page).textContent())?.trim(), "-- NORMAL --", "rozet");
+});
+for (const [name, box, key] of [["palet", palette, "/"], ["yardım", help, "Shift+?"]])
+  test(`${name}: kapanınca sayfa yerinden oynamaz`, "/", async (page) => {
+    await page.locator('main a[href]').first().evaluate((a) => a.focus({ preventScroll: true }));
+    await page.evaluate(() => window.scrollTo({ top: 1500, behavior: "instant" }));
+    const at = await scrollY(page);
+    await page.keyboard.press(key);
+    await until(() => box(page).isVisible(), "açılmadı");
+    await page.keyboard.press("Escape");
+    await until(async () => !(await box(page).isVisible()), "Esc kapatmadı");
+    await sleep(500);
+    eq(await scrollY(page), at, "kapanınca sayfa kaydı");
+  });
+test("palet: içindeki boş yere tıklayınca yazmaya devam edilir", "/", async (page) => {
+  await page.keyboard.press("/");
+  await until(() => palette(page).isVisible(), "palet açılmadı");
+  await sleep(100);
+  await page.keyboard.type("yaz");
+  await palette(page).locator("kbd").click();
+  await page.keyboard.type("ma");
+  eq(await palette(page).getByRole("combobox").inputValue(), "yazma", "tıklamadan sonra kutu");
 });
 test("palet: seçili satır görünür kalır", "/", async (page) => {
   await page.keyboard.press("/");
@@ -184,6 +286,16 @@ test("yardım: açıkken arka sayfa kaymaz, ? ve Esc kapatır", "/", async (page
   await until(async () => !(await help(page).isVisible()), "Esc kapatmadı");
   await page.keyboard.press("j");
   await until(async () => (await scrollY(page)) > 50, "yardım kapanınca j öldü");
+});
+test("yardım: Tab pencereden çıkmaz", "/", async (page) => {
+  await page.keyboard.press("Shift+?");
+  await until(() => help(page).isVisible(), "yardım açılmadı");
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    assert(await page.evaluate(() => document.activeElement.closest('[role="dialog"]') !== null), `${key} odağı arka sayfaya taşıdı`);
+  }
+  await page.keyboard.press("Enter");
+  await until(async () => !(await help(page).isVisible()), "Tab ile gelinen Kapat düğmesi çalışmadı");
 });
 test("yardım: kısa ekranda taşmaz", "/", async (page) => {
   await page.setViewportSize({ width: 1024, height: 560 });
@@ -262,6 +374,41 @@ test("typing: hız yarışı biter, sonuç sabit kalır, grafik dolar", "/lab/ty
   await page.waitForTimeout(400);
   assert((await page.getByText(/En iyi/).count()) > 0, "en iyi skor yenileyince kayboldu");
 });
+test("typing: özensiz yazılan yarış en iyi skor olmaz", "/lab/typing/speed", async (page) => {
+  await start(page);
+  await sleep(100);
+  await page.keyboard.type("x".repeat((await target(page)).length));
+  await until(() => again(page).isVisible(), "yarış bitmedi");
+  eq(await page.evaluate(() => localStorage.getItem("typing-speed-best")), null, "rastgele tuşlar en iyi skor oldu");
+});
+for (const where of ["boşluk", "sonuç kutusu"])
+  test(`typing: sonuç ekranında ${where} tıklanınca Enter yine başlatır`, "/lab/typing/speed", async (page) => {
+    await start(page);
+    await sleep(100);
+    await page.keyboard.type(await target(page));
+    await until(() => again(page).isVisible(), "yarış bitmedi");
+    await sleep(900);
+    if (where === "boşluk") await page.mouse.click(5, 400);
+    else await page.locator("p.text-5xl").click();
+    await page.keyboard.press("Enter");
+    await until(async () => (await page.locator("[data-vim-insert]").count()) > 0, "Enter yeniden başlatmadı");
+  });
+test("typing: oyun sırasında açılan palet Esc ile kapanır, oyun sürer", "/lab/typing/speed", async (page) => {
+  await start(page);
+  await sleep(100);
+  const text = await target(page);
+  await page.keyboard.type(text.slice(0, 3));
+  await searchButton(page).click();
+  await until(() => palette(page).isVisible(), "palet açılmadı");
+  await sleep(100);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await until(async () => !(await palette(page).isVisible()), "Esc paleti kapatmadı");
+  assert((await page.locator("[data-vim-insert]").count()) > 0, "Esc paletle birlikte oyunu da bitirdi");
+  await page.keyboard.type(text.slice(3, 9), { delay: 20 });
+  const typed = await page.locator("[data-vim-insert] .rounded-lg.bg-black .text-green-400").count();
+  assert(typed >= 9, `palet kapanınca tuşlar oyuna gitmedi (${typed - 1} harf)`);
+});
 test("typing: AltGr ile yazılan karakter kabul edilir", "/lab/typing/speed", async (page) => {
   await start(page);
   await sleep(100);
@@ -293,10 +440,27 @@ for (const [url, tr] of [["/lab/typing/lessons", true], ["/en/lab/typing/lessons
       await until(() => done.isVisible(), "ders bitmedi");
     };
     await run();
-    if (tr) assert((await page.locator("[data-vim-insert]").innerText()).match(/Doğruluk/), "sonuç etiketleri İngilizce");
+    if (tr) assert((await page.getByText("Doğruluk", { exact: true }).count()) > 0, "sonuç etiketleri İngilizce");
     await again(page).or(page.getByRole("button", { name: "Retry" })).first().click();
     await run();
   });
+test("dersler: biten metin tıklanınca değişmez, Enter sonrakine geçer", "/lab/typing/lessons", async (page) => {
+  await page.locator("button.group").first().click();
+  const total = (await page.getByText(/^\d+ \/ \d+$/).textContent()).split("/")[1].trim();
+  await sleep(80);
+  const text = await target(page);
+  await page.keyboard.type(text);
+  await until(() => page.getByRole("button", { name: /Sonraki Metin/ }).isVisible(), "metin bitmedi");
+  await sleep(900);
+  await page.locator(".rounded-lg.bg-black").first().click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(text.slice(-1));
+  await sleep(150);
+  const bar = await page.locator(".h-1 > div").evaluate((el) => Number.parseFloat(el.style.width));
+  assert(Math.abs(bar - 100 / Number(total)) < 1, `aynı metin iki kez sayıldı (ilerleme %${Math.round(bar)})`);
+  await page.keyboard.press("Enter");
+  await until(async () => (await page.getByText(`2 / ${total}`).count()) > 0, "Enter sonraki metne geçmedi");
+});
 test("dersler: yarım bırakılan ders baştan başlar", "/lab/typing/lessons", async (page) => {
   await page.locator("button.group").first().click();
   await sleep(80);
@@ -339,9 +503,8 @@ test("survival: her kelime bir skor, süre dolunca tek can", "/lab/typing/games"
   await keepTyping(page);
   await enterRestarts(page, async () => (await g.getByRole("textbox").count()) > 0);
 }, { clock: true });
-test("word rain: kelimeler yakalanır, 5 kaçınca çökmeden biter", "/lab/typing/games", async (page) => {
+test("word rain: kelimeler yakalanır, Esc bitirir", "/lab/typing/games", async (page) => {
   const g = game(page, /Word Rain/);
-  // hep aynı hız ve kelime: birkaç kelime aynı karede yere düşer
   await start(g);
   await until(async () => (await g.locator("[data-word]").count()) > 0, "kelime düşmedi", 6000);
   await page.keyboard.type(`${await g.locator("[data-word]").first().getAttribute("data-word")} `);
@@ -407,6 +570,44 @@ test("oyunlar: Esc bırakır, ikinci oyun ilkini durdurur", "/lab/typing/games",
   await page.keyboard.press("k");
   await page.keyboard.type("gp", { delay: 50 });
   await until(async () => pathOf(page) === "/lab", "çıkınca gezinme geri gelmedi");
+});
+
+test("survival: palet açıkken biten oyun klavyeyi paletten almaz", "/lab/typing/games", async (page) => {
+  const g = game(page, /Survival/);
+  await start(g);
+  await sleep(120);
+  await searchButton(page).click();
+  await until(() => palette(page).isVisible(), "palet açılmadı");
+  await sleep(100);
+  await page.keyboard.type("ya");
+  for (let i = 0; i < 120 && !(await again(g).isVisible()); i++) await page.clock.runFor(200);
+  assert(await again(g).isVisible(), "canlar bitince oyun bitmedi");
+  await page.keyboard.type("zma");
+  eq(await palette(page).getByRole("combobox").inputValue(), "yazma", "oyun bitince palete yazılan");
+  await page.clock.resume();
+  await sleep(900);
+  await page.keyboard.press("Escape");
+  await until(async () => !(await palette(page).isVisible()), "Esc paleti kapatmadı");
+  await enterRestarts(page, async () => (await g.getByRole("textbox").count()) > 0);
+}, { clock: true });
+test("oyunlar: bırakılan oyundan sonra Enter eski oyunu başlatmaz", "/lab/typing/games", async (page) => {
+  const rain = game(page, /Word Rain/);
+  const surv = game(page, /Survival/);
+  await start(rain);
+  await page.keyboard.press("Escape");
+  await until(() => again(rain).isVisible(), "Esc bitirmedi");
+  await sleep(900);
+  await start(surv);
+  await sleep(150);
+  await page.keyboard.press("Escape");
+  await until(async () => (await surv.getByRole("textbox").count()) === 0, "Esc survival'dan çıkarmadı");
+  await page.keyboard.press("Enter");
+  await sleep(300);
+  assert(await again(rain).isVisible(), "Enter başka oyunu yeniden başlattı");
+  // sonucuna tıklanan oyun yine Enter ile başlar
+  await rain.locator("h2").click();
+  await rain.getByText(/Enter:/).click();
+  await enterRestarts(page, async () => (await rain.getByRole("textbox").count()) > 0);
 });
 
 // ---- Vim alıştırmaları ----
@@ -487,6 +688,88 @@ test("vim oyunu: boşa tıklayınca tuşlar editöre döner", "/lab/vim/games", 
   await page.keyboard.type("0$", { delay: 40 });
   assert(await page.evaluate(() => document.activeElement.closest(".cm-editor") !== null), "odak kaybından sonra tuşlar öldü");
 });
+test("vim oyunu: AltGr tuş sayılmaz", "/lab/vim/games", async (page) => {
+  const g = page.locator("section.rounded-xl").filter({ hasText: "Word Jump" });
+  await start(g);
+  await sleep(200);
+  await page.keyboard.press("AltGraph");
+  await page.keyboard.type("0");
+  await until(async () => (await g.getByText("Tuş sayısı: 1").count()) > 0, `sayaç: ${await g.getByText(/Tuş sayısı/).textContent()}`, 800);
+});
+test("vim oyunu: tur değişirken açılan palet klavyeyi kaybetmez", "/lab/vim/games", async (page) => {
+  const g = page.locator("section.rounded-xl").filter({ hasText: "Delete Speed" });
+  await start(g);
+  await sleep(200);
+  await page.keyboard.type("dd");
+  await searchButton(page).click();
+  await until(async () => (await g.getByText(/^Tur 2\//).count()) > 0, "ikinci tur gelmedi");
+  await sleep(100);
+  await page.keyboard.type("cv");
+  eq(await palette(page).getByRole("combobox").inputValue(), "cv", "tur değişince palete yazılan");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("dd", { delay: 40 });
+  await until(async () => (await g.getByText(/^Tur 3\//).count()) > 0, "palet kapanınca tuşlar oyuna dönmedi");
+});
+test("vim oyunu: eski sonuç paneline tıklamak süren oyunu bozmaz", "/lab/vim/games", async (page) => {
+  const done = page.locator("section.rounded-xl").filter({ hasText: "Delete Speed" });
+  const running = page.locator("section.rounded-xl").filter({ hasText: "Word Jump" });
+  await start(done);
+  for (let i = 0; i < 40 && !(await again(done).isVisible()); i++) {
+    await page.keyboard.type("dd");
+    await sleep(420);
+  }
+  assert(await again(done).isVisible(), "ilk oyun bitmedi");
+  await sleep(900);
+  await start(running);
+  await sleep(200);
+  await done.locator("[data-game-result]").click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("0$", { delay: 40 });
+  assert(await again(done).isVisible(), "Enter eski oyunu yeniden başlattı");
+  assert(await running.evaluate((g) => g.contains(document.activeElement) && document.activeElement.closest(".cm-editor") !== null), "tuşlar süren oyuna gitmedi");
+});
+/** Oyun görünür alanda mı: tur çubuğu menünün altına, editör ekranın dışına taşmaz, imleç editörde görünür. */
+async function gameInView(g) {
+  let view;
+  const ok = await until(async () => {
+    view = await g.evaluate((section) => {
+      const box = (el) => el.getBoundingClientRect();
+      const editor = box(section.querySelector(".cm-editor"));
+      const cursor = section.querySelector(".cm-fat-cursor");
+      return {
+        üst: Math.round(box(section.querySelector(".cm-editor").parentElement.parentElement).top - box(document.querySelector("header")).bottom),
+        alt: Math.round(window.innerHeight - editor.bottom),
+        imleç: cursor !== null && box(cursor).top >= editor.top && box(cursor).bottom <= editor.bottom,
+      };
+    });
+    return view.üst >= 0 && view.alt >= 0 && view.imleç;
+  }, "", 1500).then(() => true, () => false);
+  assert(ok, `oyun ekrana sığmıyor: ${JSON.stringify(view)}`);
+}
+for (const title of ["Delete Speed", "CI Game", "Relative Jump", "Word Jump", "Macro Run"])
+  test(`vim oyunu ${title}: başlayınca görev ve editör ekranda görünür`, "/lab/vim/games", async (page) => {
+    const g = page.locator("section.rounded-xl").filter({ hasText: title });
+    // imleç son satırda başlasın, hedef baştaki satırlardan biri olsun
+    await page.evaluate(() => {
+      let n = 0;
+      Math.random = () => (n++ % 2 ? 0.01 : 0.99);
+    });
+    const button = g.getByRole("button", { name: /^Başla/ });
+    // düğme ekranın altında, sonra menünün hemen altındayken başlat
+    for (const edge of [780, 90]) {
+      await button.evaluate((b, y) => {
+        const r = b.getBoundingClientRect();
+        window.scrollBy({ top: y === 90 ? r.top - y : r.bottom - y, behavior: "instant" });
+      }, edge);
+      await button.evaluate((b) => b.focus({ preventScroll: true }));
+      await page.keyboard.press("Enter");
+      await sleep(500);
+      await gameInView(g);
+      await page.keyboard.type(":q");
+      await page.keyboard.press("Enter");
+      await until(() => button.isVisible(), ":q oyundan çıkarmadı");
+    }
+  });
 /** Bir turu ekranda yazanı okuyarak çözer. */
 const PLAY = {
   "Delete Speed": async (page) => page.keyboard.type("dd"),
@@ -504,7 +787,8 @@ for (const [title, play] of Object.entries(PLAY))
   test(`vim oyunu ${title}: bütün turlar oynanır, tuş sızmaz, Enter tekrar başlatır`, "/lab/vim/games", async (page) => {
     const g = page.locator("section.rounded-xl").filter({ hasText: title });
     await start(g);
-    const at = async () => (await g.getByText(/^Tur \d+\/\d+$/).count()) && (await g.getByText(/^Tur \d+\/\d+$/).textContent());
+    // tek okuma: sayıp sonra okumak, tur arada kapanınca 30 sn bekler
+    const at = async () => (await g.getByText(/^Tur \d+\/\d+$/).allTextContents())[0];
     const total = Number((await at()).split("/")[1]);
     for (let i = 1; i <= total; i++) {
       await until(async () => (await at()) === `Tur ${i}/${total}`, `${i}. tur gelmedi`);
@@ -542,10 +826,14 @@ test("macro run: kayıt sürerken çözülen tur sonrakini bozmaz", "/lab/vim/ga
 
 // ---- Çalıştır ----
 const only = process.argv[2];
+const queue = tests.filter((t) => !only || t.name.includes(only));
+if (!queue.length) {
+  console.error(`"${only}" adında geçen akış yok`);
+  process.exit(1);
+}
 const server = process.env.BASE_URL ? null : await serve();
 const BASE = (process.env.BASE_URL ?? `http://127.0.0.1:${server.address().port}`).replace(/\/+$/, "");
 const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
-const queue = tests.filter((t) => !only || t.name.includes(only));
 const lines = [];
 /** Playwright ü, ş gibi harfleri tuşa basmadan metin olarak ekler; Türkçe klavyede onlar da tuştur. */
 async function realKeys(ctx, page) {
@@ -573,7 +861,8 @@ async function runOne({ name, url, fn, opts }) {
   const page = await ctx.newPage();
   await realKeys(ctx, page);
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  // sayfa değişirken yarıda kalan geçişi tarayıcı hata diye bildirir, sitenin kodu değildir
+  page.on("pageerror", (e) => /^Transition was aborted/.test(e.message) || errors.push(e.message));
   try {
     if (opts.clock) await page.clock.install();
     await page.goto(BASE + url);

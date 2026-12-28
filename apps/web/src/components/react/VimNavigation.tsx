@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isControl, isEditable, isTabbedControl } from "./focus";
 import { otherLocalePath } from "./localePath";
 
 type VimMode = "normal" | "insert";
@@ -7,24 +8,16 @@ interface Props {
   locale: string;
 }
 
-function isEditable(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  return (
-    el.tagName === "INPUT" ||
-    el.tagName === "TEXTAREA" ||
-    el.tagName === "SELECT" ||
-    el.isContentEditable ||
-    el.closest('.cm-editor, [data-vim-insert], [role="dialog"]') !== null
-  );
-}
-
 const GITHUB = "https://github.com/aburakt";
 const LEADER_MS = 5000;
 const SEQUENCE_MS = 1000;
 
 /** Page sections in order, without the sticky header (it is a data-section too) */
 function getSections(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('[data-section]:not([data-section="header"])'));
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-section]:not([data-section="header"])'));
+  const main = document.querySelector("main");
+  // a page that marks no section is one section, otherwise the footer would be the only target
+  return main && !main.querySelector("[data-section]") ? [main, ...sections] : sections;
 }
 
 function scrollBelowHeader(el: HTMLElement) {
@@ -47,10 +40,18 @@ export default function VimNavigation({ locale }: Props) {
     if (localStorage.getItem("vim-nav-enabled") === "false") setEnabled(false);
   }, []);
 
+  const closeLeader = useCallback(() => {
+    if (!leaderActive.current) return;
+    leaderActive.current = false;
+    clearTimeout(leaderTimeout.current);
+    document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
+  }, []);
+
   // Allow interactive components to suspend/resume vim navigation
   useEffect(() => {
     const onSuspend = () => {
       suspended.current += 1;
+      closeLeader();
       setMode("insert");
     };
     const onResume = () => {
@@ -59,11 +60,13 @@ export default function VimNavigation({ locale }: Props) {
     };
     document.addEventListener("vim:suspend", onSuspend);
     document.addEventListener("vim:resume", onResume);
+    document.addEventListener("pointerdown", closeLeader);
     return () => {
       document.removeEventListener("vim:suspend", onSuspend);
       document.removeEventListener("vim:resume", onResume);
+      document.removeEventListener("pointerdown", closeLeader);
     };
-  }, []);
+  }, [closeLeader]);
 
   // Track focus for insert mode
   useEffect(() => {
@@ -86,12 +89,6 @@ export default function VimNavigation({ locale }: Props) {
     };
   }, []);
 
-  const closeLeader = useCallback(() => {
-    leaderActive.current = false;
-    clearTimeout(leaderTimeout.current);
-    document.dispatchEvent(new CustomEvent("vim:leader-dismiss"));
-  }, []);
-
   const handleKey = useCallback(
     (e: KeyboardEvent) => {
       if (!enabled || suspended.current) return;
@@ -104,7 +101,7 @@ export default function VimNavigation({ locale }: Props) {
       const key = e.key;
       if (key === "Escape") {
         keyBuffer.current = "";
-        if (leaderActive.current) closeLeader();
+        closeLeader();
         return;
       }
       // Shift, arrows, Enter...: not ours, and Shift must not break a sequence (Space ?)
@@ -136,10 +133,11 @@ export default function VimNavigation({ locale }: Props) {
       }
 
       if (key === " ") {
-        // a button reached with the keyboard keeps its Space
-        if (document.activeElement?.matches("button:focus-visible, summary:focus-visible, [role=button]:focus-visible"))
-          return;
+        const focused = document.activeElement;
+        if (isTabbedControl(focused)) return;
         e.preventDefault();
+        // a clicked button would still be pressed when Space is released
+        if (isControl(focused)) (focused as HTMLElement).blur();
         leaderActive.current = true;
         open("vim:leader");
         leaderTimeout.current = setTimeout(closeLeader, LEADER_MS);
@@ -199,7 +197,7 @@ export default function VimNavigation({ locale }: Props) {
   function toggleVimNav() {
     const next = !enabled;
     setEnabled(next);
-    if (!next && leaderActive.current) closeLeader();
+    if (!next) closeLeader();
     localStorage.setItem("vim-nav-enabled", String(next));
   }
 

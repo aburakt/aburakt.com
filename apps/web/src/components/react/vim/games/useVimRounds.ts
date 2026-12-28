@@ -2,6 +2,7 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { focusAfterDialog } from "../../focus";
 import { useGameSession } from "../../useGameSession";
 import { clearVimState, setVimCommands } from "../vimCommands";
 
@@ -24,7 +25,7 @@ export interface RoundSpec<I> {
   info: I;
 }
 
-const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
 export function gameTheme(height: string, fontSize = "14px", gutters = false) {
@@ -134,8 +135,14 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }
     };
     view.dom.addEventListener("keydown", onKey, true);
-    view.dispatch({ effects: EditorView.scrollIntoView(spec.cursor ?? 0, { y: "center" }) });
-    view.focus();
+    // CodeMirror's own "center" would scroll the page too and push the task under the header
+    view.requestMeasure({
+      read: (v) => v.lineBlockAt(spec.cursor ?? 0),
+      write: (line, v) => {
+        v.scrollDOM.scrollTop = line.top - (v.scrollDOM.clientHeight - line.height) / 2;
+      },
+    });
+    focusAfterDialog(() => view.focus());
 
     return () => {
       clearTimeout(next);
@@ -144,6 +151,11 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       viewRef.current = null;
     };
   }, [phase, round, totalRounds, reset]);
+
+  // the task and the editor stay on screen; `info` renders the task text one step later and adds its height
+  useEffect(() => {
+    if (phase === "playing") editorRef.current?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [phase, round, info]);
 
   const start = useCallback(() => {
     setResults([]);

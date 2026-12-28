@@ -8,6 +8,8 @@ import { accuracyOf, wpmOf } from './typedChar'
 import { useTypedText } from './useTypedText'
 
 const BEST_KEY = 'typing-speed-best'
+/** below this accuracy a run is key mashing, not a best score */
+const BEST_MIN_ACCURACY = 90
 
 interface Props {
   locale: string
@@ -98,7 +100,7 @@ export default function SpeedChallenge({ locale }: Props) {
     const ms = Date.now() - now.startedAt
     const wpm = wpmOf(now.typed.length, ms)
     setFinalWpm(wpm)
-    if (wpm > bestWpm) {
+    if (wpm > bestWpm && accuracyOf(now.typed, text) >= BEST_MIN_ACCURACY) {
       setBestWpm(wpm)
       localStorage.setItem(BEST_KEY, String(wpm))
     }
@@ -193,6 +195,13 @@ export default function SpeedChallenge({ locale }: Props) {
                 <p className="text-xs text-green-700">{tr ? 'En İyi' : 'Best'}</p>
               </div>
             </div>
+            {accuracy < BEST_MIN_ACCURACY && (
+              <p className="mt-4 text-xs text-green-700">
+                {tr
+                  ? `En iyi skor için doğruluk en az %${BEST_MIN_ACCURACY} olmalı.`
+                  : `A best score needs at least ${BEST_MIN_ACCURACY}% accuracy.`}
+              </p>
+            )}
           </div>
 
           {wpmHistory.length > 2 && (

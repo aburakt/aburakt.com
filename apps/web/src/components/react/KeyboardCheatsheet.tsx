@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { returnFocus } from './focus'
 
 interface Props {
   locale: string
@@ -33,6 +34,7 @@ export default function KeyboardCheatsheet({ locale }: Props) {
   const [open, setOpen] = useState(false)
 
   const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -55,6 +57,10 @@ export default function KeyboardCheatsheet({ locale }: Props) {
       if (e.key === 'Escape' || e.key === '?') {
         e.preventDefault()
         setOpen(false)
+      } else if (e.key === 'Tab') {
+        // the close button is the only control here; Tab must not walk into the page behind
+        e.preventDefault()
+        closeRef.current?.focus()
       } else if (e.key === 'j' || e.key === 'k') {
         listRef.current?.scrollBy({ top: e.key === 'j' ? 60 : -60 })
       }
@@ -63,7 +69,7 @@ export default function KeyboardCheatsheet({ locale }: Props) {
     return () => {
       document.removeEventListener('keydown', onKey)
       root.style.overflow = overflow
-      if (returnTo instanceof HTMLElement && returnTo !== document.body) returnTo.focus()
+      returnFocus(returnTo)
     }
   }, [open])
 
@@ -91,6 +97,7 @@ export default function KeyboardCheatsheet({ locale }: Props) {
         <div className="mb-4 flex items-center justify-between">
           <h2 id="kbd-cheatsheet-title" className="text-lg font-semibold text-green-400">{title}</h2>
           <button
+            ref={closeRef}
             type="button"
             aria-label={locale === 'tr' ? 'Kapat' : 'Close'}
             onClick={() => setOpen(false)}

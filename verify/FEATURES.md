@@ -44,12 +44,12 @@ Kaynak `verify/keys.mjs`: build çıktısını gerçek Chrome'da açıp tuşlara
 
 | alan | çalışıyor demek |
 |---|---|
-| Gezinme | `j k gg G H M L`, `g` ve Space dizileri doğru yere gider; basılı tuş akar; kapatılan gezinme rozetten geri açılır |
-| Komut paleti, yardım | `/`, `:` ve `?` açar, yazılan harf kaybolmaz, ok ve Enter seçer, Esc kapatır; açıkken arkadaki sayfa tuş almaz |
-| Yazma testi, dersler, hız yarışı | hızlı yazım eksiksiz sayılır, boş yere tıklamak yazmayı kesmez, Türkçe harfler işler, Esc bırakır, sonuçtan Enter ile yeniden başlar |
+| Gezinme | `j k gg G H M L`, `g` ve Space dizileri doğru yere gider; basılı tuş akar; kapatılan gezinme rozetten geri açılır; fareyle tıklanan düğme Space tuşunu yutmaz; 404'te dil değiştirmek diğer ana sayfaya gider |
+| Komut paleti, yardım | `/`, `:` ve `?` açar, yazılan harf kaybolmaz, ok ve Enter seçer, Esc kapatır; açıkken arkadaki sayfa tuş almaz, Tab dışarı çıkmaz; kapanınca sayfa yerinden oynamaz |
+| Yazma testi, dersler, hız yarışı | hızlı yazım eksiksiz sayılır, boş yere tıklamak yazmayı kesmez, Türkçe harfler işler, Esc bırakır, sonuçtan Enter ile yeniden başlar; oyun sırasında açılan palet oyunu bitirmez, oyun da paletin klavyesini almaz; %90 altı doğruluk en iyi skor olmaz |
 | Kelime oyunları | her oyun klavyeyle başlar, oynanır, biter, yeniden başlar; süre bitince basılan tuşlar siteye sızmaz |
 | Vim alıştırmaları | 20 görevin hepsi klavyeyle çözülür; `:n`, `:prev`, `:q` çalışır |
-| Vim oyunları | beş oyunun bütün turları oynanır, `:q` bırakır, Enter tekrar başlatır |
+| Vim oyunları | beş oyunun bütün turları oynanır, `:q` bırakır, Enter tekrar başlatır; eski sonuç paneline tıklamak süren oyunu bozmaz; başlayınca görev ve editör ekranda kalır |
 
 ## Verify dışındakiler
 

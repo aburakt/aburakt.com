@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import Fuse from 'fuse.js'
+import { returnFocus } from './focus'
 import { otherLocalePath } from './localePath'
 
 interface Props {
@@ -64,13 +65,13 @@ export default function SearchModal({ locale }: Props) {
 
   function close() {
     setOpen(false)
-    if (returnTo.current instanceof HTMLElement) returnTo.current.focus()
+    returnFocus(returnTo.current)
   }
 
   useEffect(() => {
     function handler() {
       if (open) return
-      returnTo.current = document.activeElement === document.body ? null : document.activeElement
+      returnTo.current = document.activeElement
       // render now, so the letters typed right after "/" already land in the input
       flushSync(() => {
         setQuery('')
@@ -92,8 +93,16 @@ export default function SearchModal({ locale }: Props) {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') close()
     }
+    // a click anywhere in the palette must not take the keyboard away from the input
+    function onMouseDown(e: MouseEvent) {
+      if (e.target !== inputRef.current) e.preventDefault()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onMouseDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onMouseDown)
+    }
   }, [open])
 
   function select(item: SearchItem) {
