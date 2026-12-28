@@ -35,7 +35,7 @@ export const lessons: Lesson[] = [
     title: 'Home Row – Right Hand',
     titleTr: 'Ana Sıra – Sağ El',
     description: 'Master the right home row keys: J K L ;',
-    descriptionTr: 'Sağ el ana sıra tuşlarını öğrenin: J K L ;',
+    descriptionTr: 'Sağ el ana sıra tuşlarını öğrenin: J K L',
     keys: ['j', 'k', 'l', ';'],
     texts: [
       'jkl; ;lkj jkl; ;lkj jkl;',

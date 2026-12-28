@@ -1,8 +1,13 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { saveTypingStat } from '../useAuth'
+import { useGameSession, useResultKeys } from '../useGameSession'
 import Keyboard from './Keyboard'
 import { findKey, type Layout } from './keyboardLayouts'
-import { saveTypingStat } from '../useAuth'
-import { useVimSuspend } from '../useVimSuspend'
+import TargetText from './TargetText'
+import { accuracyOf, wpmOf } from './typedChar'
+import { useTypedText } from './useTypedText'
+
+const BEST_KEY = 'typing-speed-best'
 
 interface Props {
   locale: string
@@ -49,87 +54,63 @@ export default function SpeedChallenge({ locale }: Props) {
   const pool = tr ? trWords : enWords
 
   const [state, setState] = useState<'idle' | 'playing' | 'done'>('idle')
-  useVimSuspend(state === 'playing')
   const [text, setText] = useState('')
-  const [typed, setTyped] = useState('')
-  const [errors, setErrors] = useState(0)
-  const [startTime, setStartTime] = useState(0)
+  const { run, view, press, reset } = useTypedText()
+  const { typed, errors, startedAt } = view
+  const [finalWpm, setFinalWpm] = useState(0)
   const [wpmHistory, setWpmHistory] = useState<number[]>([])
-  const [bestWpm, setBestWpm] = useState(0)
+  const [bestWpm, setBestWpm] = useState(() => Number(localStorage.getItem(BEST_KEY)) || 0)
   const containerRef = useRef<HTMLDivElement>(null)
-  const intervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
 
-  const pos = typed.length
-  const currentChar = pos < text.length ? text[pos] : undefined
-  const keyDef = currentChar ? findKey(layout, currentChar) : undefined
+  useGameSession({
+    playing: state === 'playing',
+    focus: () => containerRef.current?.focus(),
+    onQuit: () => setState('idle'),
+  })
+  const resultRef = useResultKeys(state === 'done', startGame)
 
-  const elapsed = startTime ? (Date.now() - startTime) / 1000 : 0
-  const liveWpm = elapsed > 1 ? Math.round(((typed.length / 5) / elapsed) * 60) : 0
+  const next = text[typed.length]
+  const keyDef = next ? findKey(layout, next) : undefined
+  const elapsed = startedAt ? Date.now() - startedAt : 0
+  const liveWpm = elapsed > 1000 ? wpmOf(typed.length, elapsed) : 0
+  const accuracy = accuracyOf(typed, text)
 
-  const finish = useCallback(() => {
-    setState('done')
-    if (intervalRef.current) clearInterval(intervalRef.current)
-    const finalWpm = liveWpm
-    if (finalWpm > bestWpm) setBestWpm(finalWpm)
-    const finalAccuracy = typed.length > 0
-      ? Math.round((typed.split('').filter((c, i) => c === text[i]).length / typed.length) * 100)
-      : 100
-    const finalElapsed = startTime ? Math.round((Date.now() - startTime) / 1000) : 0
-    saveTypingStat({ mode: 'speed', wpm: finalWpm, accuracy: finalAccuracy, duration_s: finalElapsed, layout })
-  }, [liveWpm, bestWpm, typed, text, startTime, layout])
-
+  // One WPM sample a second, from the first key on
   useEffect(() => {
-    if (state === 'playing') {
-      intervalRef.current = setInterval(() => {
-        setWpmHistory((h) => [...h, liveWpm])
-      }, 1000)
-      return () => {
-        if (intervalRef.current) clearInterval(intervalRef.current)
-      }
-    }
-  }, [state, liveWpm])
-
-  useEffect(() => {
-    if (pos >= text.length && text.length > 0 && state === 'playing') {
-      finish()
-    }
-  }, [pos, text.length, state, finish])
+    if (state !== 'playing' || !startedAt) return
+    const timer = setInterval(() => {
+      const wpm = wpmOf(run.current.typed.length, Date.now() - startedAt)
+      setWpmHistory((h) => [...h, wpm])
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [state, startedAt, run])
 
   function startGame() {
-    const t = generateWords(pool, 40)
-    setText(t)
-    setTyped('')
-    setErrors(0)
-    setStartTime(0)
+    setText(generateWords(pool, 40))
+    reset()
     setWpmHistory([])
     setState('playing')
-    setTimeout(() => containerRef.current?.focus(), 50)
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (state !== 'playing') return
-    if (e.ctrlKey || e.altKey || e.metaKey) return
-
-    if (e.key === 'Backspace') {
-      e.preventDefault()
-      setTyped((t) => t.slice(0, -1))
-      return
+  function handleKeyDown(e: KeyboardEvent) {
+    const now = press(e, text)
+    if (!now || now.typed.length < text.length) return
+    const ms = Date.now() - now.startedAt
+    const wpm = wpmOf(now.typed.length, ms)
+    setFinalWpm(wpm)
+    if (wpm > bestWpm) {
+      setBestWpm(wpm)
+      localStorage.setItem(BEST_KEY, String(wpm))
     }
-
-    if (e.key.length !== 1) return
-    e.preventDefault()
-
-    if (!startTime) setStartTime(Date.now())
-
-    if (e.key !== text[pos]) {
-      setErrors((err) => err + 1)
-    }
-    setTyped((t) => t + e.key)
+    setState('done')
+    saveTypingStat({
+      mode: 'speed',
+      wpm,
+      accuracy: accuracyOf(now.typed, text),
+      duration_s: Math.round(ms / 1000),
+      layout,
+    })
   }
-
-  const accuracy = typed.length > 0
-    ? Math.round((typed.split('').filter((c, i) => c === text[i]).length / typed.length) * 100)
-    : 100
 
   // Simple ASCII WPM sparkline
   const maxWpm = Math.max(...wpmHistory, 1)
@@ -161,7 +142,9 @@ export default function SpeedChallenge({ locale }: Props) {
       {state === 'playing' && (
         <div
           ref={containerRef}
-          tabIndex={0}
+          tabIndex={-1}
+          role="application"
+          aria-label={tr ? 'Yazma alanı' : 'Typing area'}
           onKeyDown={handleKeyDown}
           data-vim-insert
           className="outline-none"
@@ -172,17 +155,7 @@ export default function SpeedChallenge({ locale }: Props) {
             <span>{errors} {tr ? 'hata' : 'errors'}</span>
           </div>
 
-          <div className="rounded-lg border border-green-900/30 bg-black p-6 font-mono text-lg leading-relaxed tracking-wide">
-            {text.split('').map((char, i) => {
-              let cls = 'text-green-800'
-              if (i < pos) {
-                cls = typed[i] === char ? 'text-green-400' : 'text-red-400 underline'
-              } else if (i === pos) {
-                cls = 'bg-green-500/30 text-green-400 border-b-2 border-green-500'
-              }
-              return <span key={i} className={cls}>{char === ' ' && i === pos ? '\u00A0' : char}</span>
-            })}
-          </div>
+          <TargetText text={text} typed={typed} />
 
           {wpmHistory.length > 5 && (
             <div className="mt-3 font-mono text-xs text-green-800">
@@ -193,16 +166,18 @@ export default function SpeedChallenge({ locale }: Props) {
             </div>
           )}
 
+          <p className="mt-3 text-xs text-green-700">Esc: {tr ? 'bırak' : 'quit'}</p>
+
           <div className="mt-4">
-            <Keyboard layout={layout} activeKey={currentChar} activeFinger={keyDef?.finger} />
+            <Keyboard layout={layout} activeKey={keyDef?.key} activeFinger={keyDef?.finger} />
           </div>
         </div>
       )}
 
       {state === 'done' && (
-        <div className="space-y-6 text-center">
+        <div ref={resultRef} tabIndex={-1} className="space-y-6 text-center outline-none">
           <div className="rounded-xl bg-green-950/20 p-8">
-            <p className="text-5xl font-bold text-green-400">{liveWpm}</p>
+            <p className="text-5xl font-bold text-green-400">{finalWpm}</p>
             <p className="mt-1 text-sm text-green-700">WPM</p>
             <div className="mt-6 flex justify-center gap-8">
               <div>
@@ -228,7 +203,7 @@ export default function SpeedChallenge({ locale }: Props) {
                   <div
                     key={i}
                     className="flex-1 rounded-t bg-green-500/60"
-                    style={{ height: `${Math.max((w / Math.max(...wpmHistory, 1)) * 100, 4)}%` }}
+                    style={{ height: `${Math.max((w / maxWpm) * 100, 4)}%` }}
                   />
                 ))}
               </div>
@@ -241,6 +216,7 @@ export default function SpeedChallenge({ locale }: Props) {
           >
             {tr ? 'Tekrar Dene' : 'Try Again'}
           </button>
+          <p className="text-xs text-green-700">Enter: {tr ? 'tekrar dene' : 'try again'}</p>
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { Decoration, EditorView, lineNumbers } from "@codemirror/view";
 import { useEffect, useState } from "react";
 import { saveVimStat } from "../../useAuth";
-import { GameFrame, ResultList, StartButton } from "./GameFrame";
+import { GameFrame, ResultList, RoundBar, StartButton } from "./GameFrame";
 import { gameTheme, useVimRounds } from "./useVimRounds";
 
 interface Props {
@@ -91,14 +91,7 @@ export default function RelativeJump({ locale }: Props) {
 
       {game.phase === "playing" && (
         <div className="mt-4 space-y-4">
-          <div className="flex items-center justify-between text-xs text-green-700">
-            <span>
-              {tr ? "Tur" : "Round"} {game.round + 1}/{TOTAL}
-            </span>
-            <span>
-              {tr ? "Tuş sayısı" : "Keystrokes"}: {game.keys}
-            </span>
-          </div>
+          <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-400" data-jump>
             {tr ? "Hedef satır" : "Target line"}: <span className="font-mono font-bold">{target + 1}</span>
             {" · "}

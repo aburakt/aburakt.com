@@ -1,128 +1,83 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
+import { useGameSession } from '../useGameSession'
 import Keyboard from './Keyboard'
 import { findKey, type Layout } from './keyboardLayouts'
+import TargetText from './TargetText'
+import { accuracyOf, wpmOf } from './typedChar'
+import { useTypedText } from './useTypedText'
 
 interface Props {
   text: string
   layout: Layout
-  onComplete?: (stats: TypingStats) => void
-  showKeyboard?: boolean
-  showStats?: boolean
+  onComplete: (stats: TypingStats) => void
+  /** Esc, or another game on the page was started */
+  onQuit: () => void
 }
 
 export interface TypingStats {
   wpm: number
   accuracy: number
+  /** seconds */
   time: number
-  correct: number
-  incorrect: number
-  total: number
+  errors: number
 }
 
-export default function TypingEngine({ text, layout, onComplete, showKeyboard = true, showStats = true }: Props) {
-  const [typed, setTyped] = useState('')
-  const [errors, setErrors] = useState(0)
-  const [startTime, setStartTime] = useState<number | null>(null)
-  const [endTime, setEndTime] = useState<number | null>(null)
+/** One text to type. Mount it again (with a new `key`) for the next text. */
+export default function TypingEngine({ text, layout, onComplete, onQuit }: Props) {
+  const tr = layout === 'tr'
+  const { view, press } = useTypedText()
+  const [stats, setStats] = useState<TypingStats | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  useGameSession({ playing: !stats, focus: () => containerRef.current?.focus(), onQuit })
 
-  const pos = typed.length
-  const isComplete = pos >= text.length && endTime !== null
-  const currentChar = pos < text.length ? text[pos] : undefined
-  const keyDef = currentChar ? findKey(layout, currentChar) : undefined
+  const { typed, errors, startedAt } = view
+  const next = text[typed.length]
+  const keyDef = next ? findKey(layout, next) : undefined
+  const elapsed = startedAt ? Date.now() - startedAt : 0
 
-  const getStats = useCallback((): TypingStats => {
-    const elapsed = ((endTime ?? Date.now()) - (startTime ?? Date.now())) / 1000
-    const words = typed.length / 5
-    const wpm = elapsed > 0 ? Math.round((words / elapsed) * 60) : 0
-    const correct = typed.split('').filter((c, i) => c === text[i]).length
-    return {
-      wpm,
-      accuracy: typed.length > 0 ? Math.round((correct / typed.length) * 100) : 100,
-      time: Math.round(elapsed * 10) / 10,
-      correct,
-      incorrect: errors,
-      total: typed.length,
+  function handleKeyDown(e: KeyboardEvent) {
+    const run = press(e, text)
+    if (!run || run.typed.length < text.length) return
+    const ms = Date.now() - run.startedAt
+    const result = {
+      wpm: wpmOf(run.typed.length, ms),
+      accuracy: accuracyOf(run.typed, text),
+      time: Math.round(ms / 100) / 10,
+      errors: run.errors,
     }
-  }, [typed, text, startTime, endTime, errors])
-
-  useEffect(() => {
-    containerRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    if (isComplete && onComplete) {
-      onComplete(getStats())
-    }
-  }, [isComplete, onComplete, getStats])
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
-    if (isComplete) return
-
-    if (e.key === 'Backspace') {
-      e.preventDefault()
-      setTyped((t) => t.slice(0, -1))
-      return
-    }
-
-    if (e.key.length !== 1) return
-    e.preventDefault()
-
-    if (!startTime) setStartTime(Date.now())
-
-    const expected = text[pos]
-    if (e.key !== expected) {
-      setErrors((err) => err + 1)
-    }
-
-    const next = typed + e.key
-    setTyped(next)
-
-    if (next.length >= text.length) {
-      setEndTime(Date.now())
-    }
+    setStats(result)
+    onComplete(result)
   }
-
-  const stats = getStats()
-
-  // Calculate live WPM
-  const elapsed = startTime ? (Date.now() - startTime) / 1000 : 0
-  const liveWpm = elapsed > 1 ? Math.round(((typed.length / 5) / elapsed) * 60) : 0
 
   return (
     <div
       ref={containerRef}
-      tabIndex={0}
+      tabIndex={-1}
+      role="application"
+      aria-label={tr ? 'Yazma alanı' : 'Typing area'}
       onKeyDown={handleKeyDown}
       data-vim-insert
       className="outline-none"
     >
-      {showStats && startTime && !isComplete && (
+      {startedAt > 0 && !stats && (
         <div className="mb-4 flex gap-6 text-xs text-green-700">
-          <span>WPM: <span className="font-mono text-green-400">{liveWpm}</span></span>
-          <span>Errors: <span className="font-mono text-red-400">{errors}</span></span>
-          <span>Progress: <span className="font-mono text-green-400">{Math.round((pos / text.length) * 100)}%</span></span>
+          <span>
+            WPM:{' '}
+            <span className="font-mono text-green-400">{elapsed > 1000 ? wpmOf(typed.length, elapsed) : 0}</span>
+          </span>
+          <span>
+            {tr ? 'Hata' : 'Errors'}: <span className="font-mono text-red-400">{errors}</span>
+          </span>
+          <span>
+            {tr ? 'İlerleme' : 'Progress'}:{' '}
+            <span className="font-mono text-green-400">{Math.round((typed.length / text.length) * 100)}%</span>
+          </span>
         </div>
       )}
 
-      <div className="rounded-lg border border-green-900/30 bg-black p-6 font-mono text-lg leading-relaxed tracking-wide">
-        {text.split('').map((char, i) => {
-          let cls = 'text-green-800'
-          if (i < pos) {
-            cls = typed[i] === char ? 'text-green-400' : 'text-red-400 underline'
-          } else if (i === pos) {
-            cls = 'bg-green-500/30 text-green-400 border-b-2 border-green-500'
-          }
-          return (
-            <span key={i} className={cls}>
-              {char === ' ' && i === pos ? '\u00A0' : char}
-            </span>
-          )
-        })}
-      </div>
+      <TargetText text={text} typed={typed} />
 
-      {isComplete && (
+      {stats && (
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-lg bg-green-500/10 p-3 text-center">
             <p className="text-2xl font-bold text-green-400">{stats.wpm}</p>
@@ -130,26 +85,22 @@ export default function TypingEngine({ text, layout, onComplete, showKeyboard = 
           </div>
           <div className="rounded-lg bg-green-500/10 p-3 text-center">
             <p className="text-2xl font-bold text-green-400">{stats.accuracy}%</p>
-            <p className="text-xs text-green-700">Accuracy</p>
+            <p className="text-xs text-green-700">{tr ? 'Doğruluk' : 'Accuracy'}</p>
           </div>
           <div className="rounded-lg bg-cyan-500/10 p-3 text-center">
             <p className="text-2xl font-bold text-cyan-400">{stats.time}s</p>
-            <p className="text-xs text-green-700">Time</p>
+            <p className="text-xs text-green-700">{tr ? 'Süre' : 'Time'}</p>
           </div>
           <div className="rounded-lg bg-red-500/10 p-3 text-center">
-            <p className="text-2xl font-bold text-red-400">{stats.incorrect}</p>
-            <p className="text-xs text-green-700">Errors</p>
+            <p className="text-2xl font-bold text-red-400">{stats.errors}</p>
+            <p className="text-xs text-green-700">{tr ? 'Hata' : 'Errors'}</p>
           </div>
         </div>
       )}
 
-      {showKeyboard && !isComplete && (
+      {!stats && (
         <div className="mt-6">
-          <Keyboard
-            layout={layout}
-            activeKey={currentChar}
-            activeFinger={keyDef?.finger}
-          />
+          <Keyboard layout={layout} activeKey={keyDef?.key} activeFinger={keyDef?.finger} />
         </div>
       )}
     </div>

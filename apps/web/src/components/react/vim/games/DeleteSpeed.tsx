@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { saveVimStat } from "../../useAuth";
-import { GameFrame, ResultList, StartButton, secs } from "./GameFrame";
+import { GameFrame, ResultList, RoundBar, StartButton, secs } from "./GameFrame";
 import { gameTheme, shuffle, useVimRounds } from "./useVimRounds";
 
 interface Props {
@@ -70,14 +70,7 @@ export default function DeleteSpeed({ locale }: Props) {
 
       {game.phase === "playing" && (
         <div className="mt-4 space-y-4">
-          <div className="flex items-center justify-between text-xs text-green-700">
-            <span>
-              {tr ? "Tur" : "Round"} {game.round + 1}/{TOTAL}
-            </span>
-            <span>
-              {tr ? "Tuş sayısı" : "Keystrokes"}: {game.keys}
-            </span>
-          </div>
+          <RoundBar tr={tr} round={game.round} total={TOTAL} keys={game.keys} onQuit={game.reset} />
           <p className="text-xs text-green-700">{tr ? "Satırı tamamen silin." : "Delete the whole line."}</p>
           <div ref={game.editorRef} className="overflow-hidden rounded-lg border border-green-900/30" />
         </div>

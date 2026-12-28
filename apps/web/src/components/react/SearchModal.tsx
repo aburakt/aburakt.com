@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import Fuse from 'fuse.js'
+import { otherLocalePath } from './localePath'
 
 interface Props {
   locale: string
@@ -47,11 +49,12 @@ export default function SearchModal({ locale }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const returnTo = useRef<Element | null>(null)
   const [selectedIndex, setSelectedIndex] = useState(0)
 
   const items = useMemo(() => getSearchItems(locale), [locale])
   const fuse = useMemo(
-    () => new Fuse(items, { keys: ['title', 'category', 'badge'], threshold: 0.4 }),
+    () => new Fuse(items, { keys: ['title', 'category', 'badge'], threshold: 0.4, ignoreDiacritics: true }),
     [items]
   )
 
@@ -59,78 +62,79 @@ export default function SearchModal({ locale }: Props) {
     ? fuse.search(query).map((r) => r.item)
     : items
 
-  const toggle = useCallback(() => {
-    setOpen((prev) => {
-      if (!prev) {
-        setQuery('')
-        setSelectedIndex(0)
-      }
-      return !prev
-    })
-  }, [])
+  function close() {
+    setOpen(false)
+    if (returnTo.current instanceof HTMLElement) returnTo.current.focus()
+  }
 
   useEffect(() => {
     function handler() {
-      toggle()
+      if (open) return
+      returnTo.current = document.activeElement === document.body ? null : document.activeElement
+      // render now, so the letters typed right after "/" already land in the input
+      flushSync(() => {
+        setQuery('')
+        setSelectedIndex(0)
+        setOpen(true)
+      })
+      inputRef.current?.focus()
     }
     document.addEventListener('vim:search', handler)
     return () => document.removeEventListener('vim:search', handler)
-  }, [toggle])
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
   }, [open])
 
   useEffect(() => {
+    if (open) document.getElementById(`search-result-${selectedIndex}`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, selectedIndex])
+
+  useEffect(() => {
+    if (!open) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && open) {
-        setOpen(false)
-      }
+      if (e.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [open])
 
+  function select(item: SearchItem) {
+    close()
+    if (item.action === 'vim:lang') window.location.href = otherLocalePath(locale)
+    else if (item.action) document.dispatchEvent(new CustomEvent(item.action))
+    else if (item.href?.startsWith('http')) window.open(item.href, '_blank')
+    else if (item.href) window.location.href = item.href
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
+    if (e.nativeEvent.isComposing) return
+    // Tab would leave the dialog; it moves the selection like the arrows
+    if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault()
-      setSelectedIndex((i) => Math.min(i + 1, results.length - 1))
-    } else if (e.key === 'ArrowUp') {
+      setSelectedIndex((i) => Math.max(0, Math.min(i + 1, results.length - 1)))
+    } else if (e.key === 'ArrowUp' || e.key === 'Tab') {
       e.preventDefault()
       setSelectedIndex((i) => Math.max(i - 1, 0))
     } else if (e.key === 'Enter' && results[selectedIndex]) {
-      const item = results[selectedIndex]
-      if (item.action) {
-        if (item.action === 'vim:lang') {
-          window.location.href = locale === 'en' ? '/' : '/en/'
-        } else {
-          document.dispatchEvent(new CustomEvent(item.action))
-        }
-      } else if (item.href?.startsWith('http')) {
-        window.open(item.href, '_blank')
-      } else if (item.href) {
-        window.location.href = item.href
-      }
-      setOpen(false)
+      e.preventDefault()
+      select(results[selectedIndex])
     }
   }
 
   if (!open) return null
 
   return (
-    <div
-      role="presentation"
-      className="fixed inset-0 z-[100] flex items-start justify-center pt-[20vh] bg-black/60 backdrop-blur-sm"
-      onClick={() => setOpen(false)}
-    >
+    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[20vh]">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={locale === 'tr' ? 'Kapat' : 'Close'}
+        onClick={close}
+        className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm"
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={locale === 'tr' ? 'Komut paleti' : 'Command palette'}
-        className="mx-4 w-full max-w-lg rounded-xl border border-green-900/30 bg-black shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        className="relative mx-4 w-full max-w-lg rounded-xl border border-green-900/30 bg-black shadow-2xl"
       >
         <div className="flex items-center border-b border-green-900/30 px-4">
           <span className="text-green-500 text-sm font-bold">{'>'}</span>
@@ -160,38 +164,28 @@ export default function SearchModal({ locale }: Props) {
             </p>
           ) : (
             results.map((item, i) => (
-              <div
+              <button
+                type="button"
+                tabIndex={-1}
                 key={item.title + (item.href || item.action || '')}
                 id={`search-result-${i}`}
                 role="option"
                 aria-selected={i === selectedIndex}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm transition cursor-pointer ${
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition cursor-pointer ${
                   i === selectedIndex
                     ? 'bg-green-500/10 text-green-400'
                     : 'text-green-400 hover:bg-green-950/20'
                 }`}
-                onClick={() => {
-                  if (item.action) {
-                    if (item.action === 'vim:lang') {
-                      window.location.href = locale === 'en' ? '/' : '/en/'
-                    } else {
-                      document.dispatchEvent(new CustomEvent(item.action))
-                    }
-                  } else if (item.href?.startsWith('http')) {
-                    window.open(item.href, '_blank')
-                  } else if (item.href) {
-                    window.location.href = item.href
-                  }
-                  setOpen(false)
-                }}
-                onMouseEnter={() => setSelectedIndex(i)}
+                onClick={() => select(item)}
+                // not onMouseEnter: the list scrolling under a still mouse must not move the selection
+                onMouseMove={() => setSelectedIndex(i)}
               >
-                <div className="flex items-center gap-2">
+                <span className="flex items-center gap-2">
                   <span className="rounded bg-green-950/30 px-1.5 py-0.5 text-xs text-green-600 font-mono">{item.badge}</span>
                   <span>{item.title}</span>
-                </div>
+                </span>
                 <span className="text-xs text-green-700">{item.category}</span>
-              </div>
+              </button>
             ))
           )}
         </div>

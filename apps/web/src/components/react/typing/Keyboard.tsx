@@ -29,9 +29,10 @@ export default function Keyboard({ layout, activeKey, activeFinger }: Props) {
                 key={ki}
                 className={`flex items-center justify-center rounded-md border text-xs font-mono transition-all duration-100 ${getKeyClass(key)}`}
                 style={{
-                  width: `${w * 2.8}rem`,
+                  // dar ekranda tuşlar daralır, klavye sayfayı yana taşırmaz
+                  flex: `0 1 ${w * 2.8}rem`,
+                  minWidth: 0,
                   height: '2.4rem',
-                  minWidth: `${w * 2.8}rem`,
                 }}
               >
                 {key.label}

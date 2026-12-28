@@ -2,7 +2,8 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useVimSuspend } from "../../useVimSuspend";
+import { useGameSession } from "../../useGameSession";
+import { clearVimState, setVimCommands } from "../vimCommands";
 
 export type Phase = "idle" | "playing" | "done";
 
@@ -64,9 +65,21 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
   const [results, setResults] = useState<RoundResult[]>([]);
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+
+  const reset = useCallback(() => {
+    setPhase("idle");
+    setResults([]);
+    setRound(0);
+  }, []);
+  // Esc belongs to the editor; :q quits
+  useGameSession({
+    playing: phase === "playing",
+    focus: () => viewRef.current?.focus(),
+    onQuit: reset,
+    quitOnEscape: false,
+  });
   const makeRef = useRef(makeRound);
   makeRef.current = makeRound;
-  useVimSuspend(phase === "playing");
 
   useEffect(() => {
     if (phase !== "playing" || !editorRef.current) return;
@@ -91,6 +104,7 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }, 350);
     };
 
+    clearVimState();
     const view = new EditorView({
       parent: editorRef.current,
       state: EditorState.create({
@@ -108,6 +122,7 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       }),
     });
     viewRef.current = view;
+    setVimCommands(view, { quit: reset });
 
     const onKey = (e: KeyboardEvent) => {
       if (solved || MODIFIERS.has(e.key)) return;
@@ -128,18 +143,12 @@ export function useVimRounds<I>(totalRounds: number, makeRound: (index: number) 
       view.destroy();
       viewRef.current = null;
     };
-  }, [phase, round, totalRounds]);
+  }, [phase, round, totalRounds, reset]);
 
   const start = useCallback(() => {
     setResults([]);
     setRound(0);
     setPhase("playing");
-  }, []);
-
-  const reset = useCallback(() => {
-    setPhase("idle");
-    setResults([]);
-    setRound(0);
   }, []);
 
   return { phase, round, info, keys, arrows, results, editorRef, viewRef, start, reset };

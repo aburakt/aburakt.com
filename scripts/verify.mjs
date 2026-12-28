@@ -4,7 +4,7 @@
 //   VERIFY_SKIP_BUILD=1 node ...       mevcut build çıktısını ölçer
 //   BASE_URL=https://... node ...      canlı/önizleme adresine karşı (build almaz)
 // Yeni özellik eklenince satır önce checks.json'a, sonra verify/FEATURES.md'ye yazılır.
-import { execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,4 +53,10 @@ for (const c of cfg.checks) {
   } else console.log(`✅ ${c.name}`);
 }
 console.log(failed ? `\n${failed}/${cfg.checks.length} kontrol kırmızı` : `\n${cfg.checks.length} kontrol yeşil`);
+
+// Klavye akışları gerçek tarayıcıda (gezinme, vim, typing); canlıya karşı: BASE_URL=... node verify/keys.mjs
+if (!BASE) {
+  console.log("");
+  if (spawnSync(process.execPath, [path.join(ROOT, "verify/keys.mjs")], { stdio: "inherit" }).status !== 0) failed++;
+}
 process.exit(failed ? 1 : 0);

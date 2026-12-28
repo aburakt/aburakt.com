@@ -171,9 +171,10 @@ export const layouts: Record<Layout, KeyDef[][]> = {
 // Helper to find which key and finger for a given character
 export function findKey(layout: Layout, char: string): KeyDef | undefined {
   const rows = layouts[layout]
+  const lower = char.toLocaleLowerCase(layout) // Turkish: İ is on the i key, I on the ı key
   for (const row of rows) {
     for (const key of row) {
-      if (key.key === char.toLowerCase()) return key
+      if (key.key === lower) return key
     }
   }
   return undefined
