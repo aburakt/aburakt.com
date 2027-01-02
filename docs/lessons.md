@@ -1,6 +1,6 @@
 # Lessons
 
-<!-- lessons-bank: scanned 8fc03d0 2026-12-04 -->
+<!-- lessons-bank: scanned 923dff3 2027-01-01 -->
 Site-specific lessons. It loads into every session through CLAUDE.md. Before touching a hotspot, read its line. After a fix, add or bump an entry.
 
 ## Enforced (a check fails if you repeat it)
@@ -26,6 +26,7 @@ Site-specific lessons. It loads into every session through CLAUDE.md. Before tou
 | i18n | Language switch keeps the current page; every new page needs both `/` and `/en/` routes | 2 | 9e33ed5, ef35aa0 |
 | seo | Each page sets its own canonical, `og:url` and article meta; article URLs have no `.md`, old ones redirect | 2 | ef35aa0, 207bdbe |
 | deps | TypeScript major waits for `@astrojs/check` peer support (TS 7 broke the npm install on Pages); TS 6 drops `baseUrl` | 1 | dependabot #29, 2026-12-07 |
+| cv | Renaming a CV PDF breaks links already sent to employers: every old file name keeps a 301 to the new file | 2 | 18e3f0c, f03f166 |
 
 ## Hotspots
 | file | fixes | why it breaks |
